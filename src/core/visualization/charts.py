@@ -181,3 +181,45 @@ def grafico_desembolso(
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
     )
     return fig
+
+def grafico_cascata(
+    rotulos: list,
+    valores: list,
+    ancoras: list,
+    titulo: str,
+) -> go.Figure:
+    """
+    Cascata genérica: âncoras de valor absoluto e degraus de variação.
+
+    Recebe listas puras de propósito. O núcleo compartilhado não deve
+    conhecer os tipos de um módulo de análise, então quem chama traduz os
+    seus passos para estas três listas. Serve tanto para a cascata
+    tributária quanto para a cascata gerencial.
+
+    ancoras marca com True os pontos que são valor absoluto (faturamento
+    e receita líquida) e com False os degraus que somam sobre o anterior.
+    É o que faz as barras do meio aparecerem como dedução, e não como
+    valor cheio.
+
+    A soma dos degraus é responsabilidade de quem calcula, não do gráfico.
+    """
+    fig = go.Figure(
+        go.Waterfall(
+            orientation="v",
+            measure=[
+                "absolute" if ancora else "relative" for ancora in ancoras
+            ],
+            x=list(rotulos),
+            y=[float(valor) for valor in valores],
+            totals={"marker": {"color": COR_PRIMARIA}},
+            decreasing={"marker": {"color": COR_ALERTA}},
+            increasing={"marker": {"color": COR_ACUMULADO}},
+            connector={"line": {"color": "#808495", "width": 1}},
+            hovertemplate="<b>%{x}</b><br>R$ %{y:,.2f}<extra></extra>",
+        )
+    )
+
+    fig.update_yaxes(tickprefix="R$ ", tickformat=",.0f")
+    fig.update_xaxes(title=None)
+
+    return _aplicar_layout(fig, titulo)
