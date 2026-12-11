@@ -23,6 +23,7 @@ from src.analises.abertos.preparo import obter_data_corte, preparar_abertos
 from src.analises.abertos.tab_resumo import renderizar_aba_resumo
 from src.analises.abertos.tab_vencimentos import renderizar_aba_vencimentos
 from src.analises.quitados.layout import LAYOUT_QUITADOS
+from src.analises.tributario.tab_simulador import renderizar_aba_simulador
 from src.core.layout import Layout
 from src.core.ui.aba_dados import renderizar_aba_dados
 from src.ui.tab_cards import renderizar_aba_cartoes
@@ -30,6 +31,7 @@ from src.ui.tab_metrics import renderizar_aba_metricas
 
 QUITADOS = "Títulos Quitados"
 ABERTOS = "Títulos Abertos"
+SIMULADOR = "Simulador Tributário"
 
 
 # ---------------------------------------------------------------------
@@ -104,6 +106,10 @@ class Analise:
     # declara calcular_data_corte.
     preparo: Optional[Callable[..., pd.DataFrame]] = None
 
+    # Nome curto para o arquivo exportado. Vazio, é derivado da fonte
+    # ou do nome da análise.
+    identificador_arquivo: str = ""
+
     @property
     def usa_arquivo(self) -> bool:
         """Análises sem fonte não mostram upload nem filtros."""
@@ -127,6 +133,8 @@ class Analise:
     @property
     def identificador(self) -> str:
         """Nome curto usado para nomear o arquivo exportado."""
+        if self.identificador_arquivo:
+            return self.identificador_arquivo
         if self.fontes:
             return self.fontes[0].layout.nome
         return self.nome.lower().replace(" ", "_")
@@ -158,6 +166,10 @@ def _aba_vencimentos(contexto: ContextoAnalise) -> None:
 
 def _aba_dados(contexto: ContextoAnalise) -> None:
     renderizar_aba_dados(contexto)
+
+
+def _aba_simulador(contexto: ContextoAnalise) -> None:
+    renderizar_aba_simulador(contexto)
 
 
 ABA_DADOS = Aba("🗂️ Dados", _aba_dados)
@@ -200,6 +212,13 @@ ANALISES: Dict[str, Analise] = {
         ),
         calcular_data_corte=obter_data_corte,
         preparo=preparar_abertos,
+    ),
+        # Sem fonte declarada: o operador informa o faturamento e as
+    # alíquotas na própria tela, e o app não pede upload nem filtros.
+    SIMULADOR: Analise(
+        nome=SIMULADOR,
+        abas=(Aba("🧮 Simulador", _aba_simulador),),
+        identificador_arquivo="simulador_tributario",
     ),
 }
 
