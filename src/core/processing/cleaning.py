@@ -246,7 +246,7 @@ def limpar_dados(
 
         df[COLUNA_DIA_SEMANA] = (
             df[data_ref]
-            .dt.dayofweek
+            .dt.day_of_week
             .map(DIAS_SEMANA)
         )
 

@@ -1,0 +1,98 @@
+# ---------------------------------------------------------------------
+# Parâmetros tributários do simulador.
+#
+# ATENÇÃO: os valores abaixo são PONTOS DE PARTIDA para simulação, não
+# orientação tributária. Confirme cada alíquota e cada tratamento com a
+# legislação vigente e com o contador da empresa antes de usar qualquer
+# resultado para decidir preço, margem ou provisão.
+#
+# O código não traz nenhuma alíquota embutida: tudo vem deste arquivo e
+# pode ser editado na tela.
+# ---------------------------------------------------------------------
+#
+# Convenções:
+#
+# aliquota  fração decimal, não percentual. 0.17 = 17%.
+#
+# modo      "dentro" -> o tributo integra o próprio preço (ICMS, PIS, COFINS).
+#                       Imposto = base x aliquota
+#           "fora"   -> o tributo incide sobre o valor líquido (IBS, CBS).
+#                       Imposto = líquido x aliquota; Preço = líquido x (1 + aliquota)
+#           Todos os tributos ativos de um mesmo regime precisam ter o
+#           mesmo modo. O motor recusa um regime com modos misturados.
+#
+# compoe_icms              o valor deste tributo é ICMS e, portanto, é a
+#                          parcela que pode ser excluída da base de outros.
+# base_pode_excluir_icms   a base deste tributo desconta o ICMS quando a
+#                          opção "excluir_icms_da_base" está ligada.
+#
+# Esses dois atributos existem para que a regra da exclusão more aqui, no
+# arquivo de parâmetros, e não dentro do código procurando por nomes.
+
+versao: 1
+atualizado_em: "2026-12-11"
+fonte: "Valores provisórios para simulação. Pendente de conferência com a legislação vigente e com o contador."
+
+opcoes:
+  # Exclusão do ICMS da base do PIS/COFINS (Tema 69 do STF).
+  # Ligada, os tributos marcados com base_pode_excluir_icms passam a
+  # incidir sobre o preço bruto menos o ICMS apurado.
+  excluir_icms_da_base: false
+
+regimes:
+
+  atual:
+    nome: "Regime atual (ICMS + PIS/COFINS)"
+    tributos:
+      - codigo: icms
+        nome: "ICMS"
+        aliquota: 0.17
+        modo: dentro
+        ativo: true
+        compoe_icms: true
+
+      - codigo: icms_st
+        nome: "ICMS-ST"
+        aliquota: 0.00
+        modo: dentro
+        ativo: false
+        compoe_icms: true
+
+      - codigo: pis
+        nome: "PIS"
+        aliquota: 0.0165
+        modo: dentro
+        ativo: true
+        base_pode_excluir_icms: true
+
+      - codigo: cofins
+        nome: "COFINS"
+        aliquota: 0.076
+        modo: dentro
+        ativo: true
+        base_pode_excluir_icms: true
+
+  reforma:
+    nome: "Reforma (IBS + CBS)"
+    tributos:
+      - codigo: cbs
+        nome: "CBS"
+        aliquota: 0.0865
+        modo: fora
+        ativo: true
+
+      - codigo: ibs
+        nome: "IBS"
+        aliquota: 0.1785
+        modo: fora
+        ativo: true
+
+      # O Imposto Seletivo integra a base do IBS e da CBS na legislação.
+      # O motor ainda não trata essa composição, por isso ele entra
+      # desligado. Ao ligar, o resultado é uma aproximação: registre a
+      # limitação em docs/premissas_tributarias.md.
+      - codigo: imposto_seletivo
+        nome: "Imposto Seletivo"
+        aliquota: 0.00
+        modo: fora
+        ativo: false
