@@ -32,3 +32,8 @@ Thumbs.db
 
 # Segredos do Streamlit
 .streamlit/secrets.toml
+
+# Banco local de cenários — nunca versionar
+data/
+*.db
+*.sqlite3
