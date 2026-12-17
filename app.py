@@ -19,6 +19,7 @@ from src.analises.registro import (
 )
 from src.core.extraction.file_reader import ler_arquivo
 from src.core.layout import Layout
+from src.core.persistencia.sessao import configurar_banco
 from src.core.processing.cleaning import limpar_dados
 from src.core.processing.filters import aplicar_filtros
 from src.core.processing.schema import validar_colunas
@@ -145,7 +146,33 @@ def _executar_analise_de_arquivo(analise: Analise) -> None:
     renderizar_abas(analise, contexto)
 
 
+def _configurar_banco() -> None:
+    """
+    Aponta a persistência para o banco dos secrets, quando houver.
+
+    Fica no app.py porque é aqui que o Streamlit pode ser importado: o
+    src/core/persistencia/ é núcleo e não conhece st.secrets.
+
+    Sem a seção [banco], a persistência cai no SQLite local. É o que
+    mantém o teste na máquina do desenvolvedor separado do histórico que
+    os gestores veem em produção.
+    """
+    try:
+        url = st.secrets["banco"]["url"]
+    except Exception:
+        # Ausência da seção é o caso normal do ambiente local; não é erro
+        # e não deve aparecer na tela.
+        url = None
+
+    configurar_banco(url)
+
+
 def main() -> None:
+    # Antes do login de propósito: a tela de login já é uma passada do
+    # Streamlit, e qualquer coisa que tocasse o banco nela pegaria o
+    # SQLite em vez do banco configurado.
+    _configurar_banco()
+
     if not exigir_login():
         return
 
