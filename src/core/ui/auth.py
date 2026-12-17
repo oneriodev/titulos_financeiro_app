@@ -45,7 +45,16 @@ def _validar(usuario: str, senha: str) -> Optional[dict]:
         return None
 
     if hmac.compare_digest(gerar_hash(senha), dados.get("senha_hash", "")):
-        return {"usuario": usuario.strip().lower(), **dict(dados)}
+        # Copia tudo menos o hash. Ele não é usado depois do login, e o
+        # session_state aparece inteiro em qualquer st.write de
+        # depuração — guardar segredo que ninguém usa é risco sem
+        # contrapartida.
+        publico = {
+            chave: valor
+            for chave, valor in dict(dados).items()
+            if chave != "senha_hash"
+        }
+        return {"usuario": usuario.strip().lower(), **publico}
 
     return None
 
@@ -102,3 +111,15 @@ def renderizar_usuario() -> None:
             st.session_state.clear()
             st.rerun()
         st.divider()
+
+def usuario_logado() -> str:
+    """
+    Nome de login de quem está na sessão, ou "" se não houver ninguém.
+
+    Existe para que os módulos de análise não precisem conhecer a chave
+    CHAVE_USUARIO nem mexer no session_state: eles pedem o usuário ao
+    núcleo. Sem isso, a aba do tributário passaria a depender do detalhe
+    interno do login, e trocar a autenticação na etapa 3 quebraria a aba.
+    """
+    dados = st.session_state.get(CHAVE_USUARIO) or {}
+    return dados.get("usuario", "")
