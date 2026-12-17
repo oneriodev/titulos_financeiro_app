@@ -21,6 +21,8 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from functools import lru_cache
+from src.core.persistencia.sessao import criar_tabelas, sessao
 
 from sqlalchemy import select
 
@@ -35,6 +37,21 @@ from src.core.persistencia.sessao import sessao
 # Validar em Python é o que faz o comportamento ser igual nos dois.
 TAMANHO_MAXIMO_NOME = 120
 TAMANHO_MAXIMO_USUARIO = 60
+
+@lru_cache(maxsize=None)
+def garantir_banco(url: str | None = None) -> None:
+    """
+    Cria a tabela na primeira chamada do processo.
+
+    Em cache porque o Streamlit refaz a tela a cada clique, e rodar
+    create_all a cada interação seria ida ao disco à toa.
+
+    Fica aqui, e não no app.py, porque é este módulo que conhece a
+    tabela — o import dele no topo do arquivo é o que a registra no
+    Base.metadata. Se um dia houver tabela de outra análise, aí sim vale
+    centralizar a criação no ponto de entrada.
+    """
+    criar_tabelas(url)
 
 
 @dataclass(frozen=True)

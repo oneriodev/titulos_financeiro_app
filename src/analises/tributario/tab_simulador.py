@@ -16,6 +16,16 @@ from typing import Dict, Tuple
 import pandas as pd
 import streamlit as st
 
+from src.analises.tributario.persistencia.repositorio import (
+    carregar_cenario,
+    excluir_cenario,
+    garantir_banco,
+    listar_cenarios,
+    salvar_cenario,
+)
+from src.core.persistencia.sessao import armazenamento_persistente
+from src.core.ui.auth import usuario_logado
+
 from src.analises.tributario.modelos import (
     MODO_POR_DENTRO,
     MODO_POR_FORA,
@@ -48,6 +58,12 @@ AJUDA_INCIDENCIA = (
     "Por fora: o tributo é somado ao valor líquido (IBS, CBS)."
 )
 
+# Código que regime_aliquota_unica produz. Lido do próprio motor em vez
+# de repetido como string aqui: se o motor mudar o código, esta constante
+# acompanha sozinha em vez de divergir em silêncio.
+CODIGO_ALIQUOTA_UNICA = regime_aliquota_unica(
+    Decimal("0.1"), modo=MODO_POR_DENTRO
+).codigo
 
 def _percentual_para_fracao(valor: float) -> Decimal:
     """
@@ -266,6 +282,223 @@ def _nota_de_equivalencia(resultado: ResultadoVenda) -> None:
         f"{formatar_percentual(resultado.carga_efetiva)} do preço final."
     )
 
+# ---------------------------------------------------------------------
+# Cenários salvos
+# ---------------------------------------------------------------------
+def _chaves_do_payload(payload: dict) -> dict:
+    """
+    Traduz um cenário salvo nas chaves de widget da tela.
+
+    O modo de entrada é deduzido do código do regime: o modo de alíquota
+    única sempre produz CODIGO_ALIQUOTA_UNICA. Guardar o modo no payload
+    seria mais direto, mas exigiria subir a versão do formato — e aí todo
+    cenário salvo hoje nasceria ilegível amanhã.
+
+    Chave de tributo que não existe mais no tax_rates.yaml é escrita e
+    simplesmente ignorada pelo Streamlit, porque nenhum widget a lê. É o
+    comportamento desejado: o cenário antigo carrega o que ainda faz
+    sentido, em vez de falhar inteiro.
+    """
+    regime = payload["regime"]
+    codigo = regime["codigo"]
+
+    chaves: dict = {
+        "tributario_faturamento": float(
+            Decimal(payload["resultado"]["preco_bruto"])
+        ),
+    }
+
+    if codigo == CODIGO_ALIQUOTA_UNICA:
+        tributo = regime["tributos"][0]
+        chaves["tributario_modo_entrada"] = MODO_UNICA
+        chaves["tributario_carga_unica"] = _fracao_para_percentual(
+            Decimal(tributo["aliquota"])
+        )
+        chaves["tributario_incidencia_unica"] = (
+            ROTULO_DENTRO
+            if tributo["modo"] == MODO_POR_DENTRO
+            else ROTULO_FORA
+        )
+        return chaves
+
+    chaves["tributario_modo_entrada"] = MODO_POR_TRIBUTO
+    chaves["tributario_regime"] = codigo
+    chaves[f"tributario_excluir_icms_{codigo}"] = bool(
+        payload["opcoes"]["excluir_icms_da_base"]
+    )
+
+    for tributo in regime["tributos"]:
+        sufixo = f"{codigo}_{tributo['codigo']}"
+        chaves[f"tributario_ativo_{sufixo}"] = bool(tributo["ativo"])
+        chaves[f"tributario_aliquota_{sufixo}"] = _fracao_para_percentual(
+            Decimal(tributo["aliquota"])
+        )
+
+    return chaves
+
+
+def _carregar_na_tela(id_cenario: int) -> None:
+    """
+    Repõe os campos a partir de um cenário salvo.
+
+    O st.rerun é obrigatório: o Streamlit recusa alterar a chave de um
+    widget já desenhado nesta passada, então os valores só aparecem no
+    desenho seguinte.
+    """
+    try:
+        carregado = carregar_cenario(id_cenario)
+    except Exception:
+        st.error("Não foi possível abrir o cenário.")
+        return
+
+    if carregado is None:
+        st.warning("Esse cenário não existe mais.")
+        return
+
+    _, payload = carregado
+
+    for chave, valor in _chaves_do_payload(payload).items():
+        st.session_state[chave] = valor
+
+    st.rerun()
+
+
+def _formulario_salvar(
+    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+) -> None:
+    """
+    Grava o cenário em exibição.
+
+    Guarda o regime como está na tela, com as alíquotas que o operador
+    editou — não as do tax_rates.yaml.
+    """
+    with st.form("tributario_salvar_cenario"):
+        nome = st.text_input(
+            "Nome do cenário",
+            max_chars=120,
+            placeholder="Base dezembro/2026",
+        )
+        observacao = st.text_area(
+            "Observação (opcional)",
+            max_chars=500,
+            height=80,
+        )
+        gravar = st.form_submit_button("Salvar cenário", width="stretch")
+
+    if not gravar:
+        return
+
+    usuario = usuario_logado()
+    if not usuario:
+        st.error("Sessão sem usuário identificado. Entre novamente.")
+        return
+
+    try:
+        salvar_cenario(nome, usuario, regime, resultado, opcoes, observacao)
+    except ValueError as erro:
+        # Erro de preenchimento: a mensagem do repositório não contém
+        # valor nem nome, só a regra que não foi atendida.
+        st.warning(str(erro))
+        return
+    except Exception:
+        # Falha de banco: mensagem genérica de propósito, para não expor
+        # caminho de arquivo nem detalhe de conexão na tela.
+        st.error("Não foi possível salvar o cenário.")
+        return
+
+    st.success("Cenário salvo.")
+
+
+def _lista_de_cenarios() -> None:
+    """Histórico, com carregar e excluir."""
+    try:
+        cenarios = listar_cenarios()
+    except Exception:
+        st.error("Não foi possível ler os cenários salvos.")
+        return
+
+    if not cenarios:
+        st.caption("Nenhum cenário salvo ainda.")
+        return
+
+    escolhido = st.selectbox(
+        "Histórico",
+        options=cenarios,
+        format_func=lambda c: (
+            f"{c.criado_em:%d/%m/%Y %H:%M} — {c.nome} ({c.criado_por})"
+        ),
+        key="tributario_cenario_escolhido",
+    )
+
+    st.caption(
+        f"Tributos {formatar_moeda(escolhido.total_tributos)} · "
+        f"carga {formatar_percentual(escolhido.carga_efetiva)}"
+    )
+    if escolhido.observacao:
+        st.caption(escolhido.observacao)
+
+    coluna_abrir, coluna_apagar = st.columns(2)
+
+    with coluna_abrir:
+        if st.button(
+            "Carregar",
+            width="stretch",
+            key="tributario_botao_carregar",
+        ):
+            _carregar_na_tela(escolhido.id)
+
+    with coluna_apagar:
+        # A confirmação existe porque o item selecionado muda de posição
+        # quando outro cenário é salvo; excluir com um clique só é como
+        # se perde registro sem querer.
+        confirmado = st.checkbox(
+            "Confirmar",
+            key="tributario_confirmar_exclusao",
+        )
+        if st.button(
+            "Excluir",
+            width="stretch",
+            disabled=not confirmado,
+            key="tributario_botao_excluir",
+        ):
+            try:
+                apagou = excluir_cenario(escolhido.id)
+            except Exception:
+                st.error("Não foi possível excluir o cenário.")
+                return
+
+            if not apagou:
+                st.warning("Esse cenário já tinha sido excluído.")
+            st.session_state.pop("tributario_confirmar_exclusao", None)
+            st.rerun()
+
+
+def _secao_cenarios(
+    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+) -> None:
+    """Bloco de salvar e reabrir cenários."""
+    st.subheader("Cenários salvos")
+
+    if not armazenamento_persistente():
+        st.warning(
+            "Este ambiente não guarda arquivos entre reinícios: o que for "
+            "salvo aqui some no próximo deploy ou reinício do app. Use o "
+            "histórico apenas dentro desta sessão."
+        )
+
+    try:
+        garantir_banco()
+    except Exception:
+        st.error("Não foi possível abrir o banco de cenários.")
+        return
+
+    coluna_salvar, coluna_historico = st.columns(2)
+
+    with coluna_salvar:
+        _formulario_salvar(regime, resultado, opcoes)
+
+    with coluna_historico:
+        _lista_de_cenarios()
 
 # ---------------------------------------------------------------------
 # Aba
@@ -361,6 +594,9 @@ def renderizar_aba_simulador(contexto) -> None:
             width="stretch",
             hide_index=True,
         )
+
+    st.divider()
+    _secao_cenarios(regime, resultado, opcoes)
 
     st.caption(
         f"Parâmetros de {parametros.atualizado_em} — {parametros.fonte}"
