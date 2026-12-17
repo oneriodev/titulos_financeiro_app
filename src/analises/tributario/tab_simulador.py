@@ -65,6 +65,10 @@ CODIGO_ALIQUOTA_UNICA = regime_aliquota_unica(
     Decimal("0.1"), modo=MODO_POR_DENTRO
 ).codigo
 
+# Onde o aviso de carregar/excluir espera até poder ser desenhado.
+# Callback não desenha nada, então a mensagem atravessa a passada aqui.
+CHAVE_AVISO = "tributario_aviso_cenario"
+
 def _percentual_para_fracao(valor: float) -> Decimal:
     """
     Converte o percentual do campo em fração Decimal.
@@ -337,30 +341,75 @@ def _chaves_do_payload(payload: dict) -> dict:
     return chaves
 
 
-def _carregar_na_tela(id_cenario: int) -> None:
+def _avisar(tipo: str, texto: str) -> None:
+    """Guarda o aviso para ser desenhado na passada seguinte."""
+    st.session_state[CHAVE_AVISO] = (tipo, texto)
+
+
+def _mostrar_aviso() -> None:
+    """Desenha e consome o aviso deixado por um callback."""
+    tipo, texto = st.session_state.pop(CHAVE_AVISO, (None, None))
+
+    if tipo == "ok":
+        st.success(texto)
+    elif tipo == "aviso":
+        st.warning(texto)
+    elif tipo == "erro":
+        st.error(texto)
+
+
+def _callback_carregar(id_cenario: int) -> None:
     """
     Repõe os campos a partir de um cenário salvo.
 
-    O st.rerun é obrigatório: o Streamlit recusa alterar a chave de um
-    widget já desenhado nesta passada, então os valores só aparecem no
-    desenho seguinte.
+    Roda como on_click de propósito: o Streamlit executa o callback antes
+    de instanciar os widgets da próxima passada, e essa é a única janela
+    em que dá para escrever na chave de um widget. Fora dela a atribuição
+    levanta StreamlitWidgetAlreadyInstantiatedError — porque esta seção
+    fica no fim da tela, depois de todos os campos já desenhados.
+
+    Também não desenha nada nem chama st.rerun: callback não pode fazer
+    as duas coisas, e o Streamlit já refaz a tela sozinho ao terminar.
     """
     try:
         carregado = carregar_cenario(id_cenario)
     except Exception:
-        st.error("Não foi possível abrir o cenário.")
+        _avisar("erro", "Não foi possível abrir o cenário.")
         return
 
     if carregado is None:
-        st.warning("Esse cenário não existe mais.")
+        _avisar("aviso", "Esse cenário não existe mais.")
         return
 
-    _, payload = carregado
+    resumo, payload = carregado
 
     for chave, valor in _chaves_do_payload(payload).items():
         st.session_state[chave] = valor
 
-    st.rerun()
+    _avisar("ok", f"Cenário '{resumo.nome}' carregado.")
+
+
+def _callback_excluir(id_cenario: int) -> None:
+    """
+    Apaga o cenário selecionado.
+
+    Limpa a chave do selectbox porque o item escolhido deixa de existir
+    na lista de opções depois da exclusão, e o Streamlit reclamaria de
+    uma seleção que não está mais entre as opções.
+    """
+    try:
+        apagou = excluir_cenario(id_cenario)
+    except Exception:
+        _avisar("erro", "Não foi possível excluir o cenário.")
+        return
+
+    st.session_state["tributario_confirmar_exclusao"] = False
+    st.session_state.pop("tributario_cenario_escolhido", None)
+
+    if apagou:
+        _avisar("ok", "Cenário excluído.")
+    else:
+        _avisar("aviso", "Esse cenário já tinha sido excluído.")
 
 
 def _formulario_salvar(
@@ -440,12 +489,14 @@ def _lista_de_cenarios() -> None:
     coluna_abrir, coluna_apagar = st.columns(2)
 
     with coluna_abrir:
-        if st.button(
+        # O trabalho acontece no callback, não aqui: ver _callback_carregar.
+        st.button(
             "Carregar",
             width="stretch",
             key="tributario_botao_carregar",
-        ):
-            _carregar_na_tela(escolhido.id)
+            on_click=_callback_carregar,
+            args=(escolhido.id,),
+        )
 
     with coluna_apagar:
         # A confirmação existe porque o item selecionado muda de posição
@@ -455,22 +506,14 @@ def _lista_de_cenarios() -> None:
             "Confirmar",
             key="tributario_confirmar_exclusao",
         )
-        if st.button(
+        st.button(
             "Excluir",
             width="stretch",
             disabled=not confirmado,
             key="tributario_botao_excluir",
-        ):
-            try:
-                apagou = excluir_cenario(escolhido.id)
-            except Exception:
-                st.error("Não foi possível excluir o cenário.")
-                return
-
-            if not apagou:
-                st.warning("Esse cenário já tinha sido excluído.")
-            st.session_state.pop("tributario_confirmar_exclusao", None)
-            st.rerun()
+            on_click=_callback_excluir,
+            args=(escolhido.id,),
+        )
 
 
 def _secao_cenarios(
@@ -478,6 +521,14 @@ def _secao_cenarios(
 ) -> None:
     """Bloco de salvar e reabrir cenários."""
     st.subheader("Cenários salvos")
+
+    def _secao_cenarios(
+    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+) -> None:
+        """Bloco de salvar e reabrir cenários."""
+    st.subheader("Cenários salvos")
+
+    _mostrar_aviso()
 
     if not armazenamento_persistente():
         st.warning(
