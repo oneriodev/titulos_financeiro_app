@@ -26,8 +26,9 @@ from src.analises.quitados.layout import LAYOUT_QUITADOS
 from src.analises.tributario.tab_simulador import renderizar_aba_simulador
 from src.core.layout import Layout
 from src.core.ui.aba_dados import renderizar_aba_dados
-from src.ui.tab_cards import renderizar_aba_cartoes
-from src.ui.tab_metrics import renderizar_aba_metricas
+from src.analises.quitados.kpis import calcular_totais
+from src.analises.quitados.tab_cartoes import renderizar_aba_cartoes
+from src.analises.quitados.tab_metricas import renderizar_aba_metricas
 
 QUITADOS = "Títulos Quitados"
 ABERTOS = "Títulos Abertos"
