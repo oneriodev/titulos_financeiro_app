@@ -39,6 +39,75 @@ opcoes:
   # incidir sobre o preço bruto menos o ICMS apurado.
   excluir_icms_da_base: false
 
+# ---------------------------------------------------------------------
+# Tributos que NÃO incidem sobre a venda.
+#
+# Ficam fora de "regimes" porque a Reforma troca ICMS e PIS/COFINS por
+# IBS e CBS, mas não mexe em folha nem em resultado: estes são os mesmos
+# nos dois cenários. Repeti-los dentro de cada regime faria a mesma
+# folha aparecer duas vezes na comparação.
+#
+# base   "folha"     -> incide sobre a folha de pagamento
+#        "resultado" -> incide sobre o lucro tributável do período
+#
+# O lucro tributável é INFORMADO pelo operador, nunca deduzido do
+# faturamento: ele depende de CMV e despesas, que o app ainda não tem.
+#
+# adicional_aliquota / adicional_limite
+#        alíquota extra sobre a parcela da base que excede o limite.
+#        Existe por causa do IRPJ; incide só sobre o excedente.
+# ---------------------------------------------------------------------
+encargos:
+
+  - codigo: inss_patronal
+    nome: "INSS patronal"
+    base: folha
+    aliquota: 0.20
+    ativo: true
+
+  - codigo: rat
+    nome: "RAT/SAT"
+    base: folha
+    # VARIA POR EMPRESA: a alíquota básica depende do CNAE (1%, 2% ou 3%)
+    # e é multiplicada pelo FAP, revisado todo ano. Confirme na GFIP ou
+    # no eSocial da empresa; o valor abaixo é só um ponto de partida.
+    aliquota: 0.02
+    ativo: true
+    observacao: "Alíquota conforme CNAE e FAP da empresa."
+
+  - codigo: terceiros
+    nome: "Terceiros (Sistema S)"
+    base: folha
+    # VARIA POR EMPRESA: depende do código FPAS. Confirme no eSocial.
+    aliquota: 0.058
+    ativo: true
+    observacao: "Alíquota conforme o código FPAS da empresa."
+
+  - codigo: fgts
+    nome: "FGTS"
+    base: folha
+    aliquota: 0.08
+    ativo: true
+    observacao: "Não é tributo: é depósito do trabalhador. Entra aqui porque sai do caixa na mesma competência."
+
+  - codigo: irpj
+    nome: "IRPJ"
+    base: resultado
+    aliquota: 0.15
+    ativo: true
+    # Adicional sobre o que excede o limite do período. O limite abaixo é
+    # MENSAL; na apuração trimestral ele é o triplo. Ajuste conforme a
+    # forma de apuração da empresa (a confirmar com o contador).
+    adicional_aliquota: 0.10
+    adicional_limite: 20000
+    observacao: "Adicional de 10% sobre o que excede o limite do período."
+
+  - codigo: csll
+    nome: "CSLL"
+    base: resultado
+    aliquota: 0.09
+    ativo: true
+
 regimes:
 
   atual:

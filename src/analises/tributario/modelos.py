@@ -28,6 +28,25 @@ MODOS_VALIDOS = (MODO_POR_DENTRO, MODO_POR_FORA)
 CODIGO_CARGA_TOTAL = "carga_total"
 NOME_CARGA_TOTAL = "Carga total"
 
+# ---------------------------------------------------------------------
+# Famílias de base de cálculo
+# ---------------------------------------------------------------------
+# Sobre o que o tributo incide. A família da venda é tratada pelo motor
+# de apuração (modelos Tributo e Regime, abaixo); as demais seguem por um
+# caminho próprio, porque não são lineares no preço: a folha não cresce
+# com a venda do dia, e o lucro tributável não é fração do faturamento.
+BASE_VENDA = "venda"
+BASE_FOLHA = "folha"
+BASE_RESULTADO = "resultado"
+
+BASES_FORA_DA_VENDA = (BASE_FOLHA, BASE_RESULTADO)
+
+ROTULOS_DE_BASE = {
+    BASE_VENDA: "Faturamento",
+    BASE_FOLHA: "Folha de pagamento",
+    BASE_RESULTADO: "Lucro tributável",
+}
+
 
 @dataclass(frozen=True)
 class Tributo:
@@ -136,6 +155,119 @@ class Opcoes:
     excluir_icms_da_base: bool = False
 
 
+# ---------------------------------------------------------------------
+# Tributos fora da base da venda
+# ---------------------------------------------------------------------
+@dataclass(frozen=True)
+class TributoSobreBase:
+    """
+    Tributo que incide sobre folha ou sobre resultado.
+
+    É um modelo separado de Tributo, e não um campo a mais nele, porque
+    as regras não se misturam: aqui não existe por dentro/por fora nem
+    exclusão de ICMS da base, e lá não existe adicional por faixa.
+    Juntar os dois encheria as duas classes de atributo que a outra
+    ignora.
+
+    O adicional existe por causa do IRPJ: além da alíquota normal, há
+    uma alíquota extra sobre o que excede um limite no período. Fica
+    declarado aqui, nos parâmetros, e não escrito no código procurando
+    pelo nome do tributo.
+    """
+
+    codigo: str
+    nome: str
+    base: str
+    aliquota: Decimal
+    ativo: bool = True
+
+    # Alíquota adicional sobre a parcela da base que excede o limite.
+    adicional_aliquota: Decimal = Decimal("0")
+    adicional_limite: Decimal = Decimal("0")
+
+    # Observação exibida na tela. Serve para dizer, por exemplo, que o
+    # FGTS não é tributo e sim depósito do trabalhador, mas sai do caixa
+    # na mesma guia.
+    observacao: str = ""
+
+    def __post_init__(self) -> None:
+        if self.base not in BASES_FORA_DA_VENDA:
+            validas = ", ".join(BASES_FORA_DA_VENDA)
+            raise ValueError(
+                f"Tributo '{self.codigo}': base '{self.base}' é inválida "
+                f"para esta família. Use uma de: {validas}."
+            )
+
+        for rotulo, valor in (
+            ("alíquota", self.aliquota),
+            ("alíquota adicional", self.adicional_aliquota),
+            ("limite do adicional", self.adicional_limite),
+        ):
+            if not isinstance(valor, Decimal):
+                raise TypeError(
+                    f"Tributo '{self.codigo}': a {rotulo} precisa ser "
+                    "Decimal para não herdar o erro do float."
+                )
+            if valor < 0:
+                raise ValueError(
+                    f"Tributo '{self.codigo}': {rotulo} negativa não faz "
+                    "sentido."
+                )
+
+        # Alíquota de 100% ou mais significaria tributo maior que a
+        # própria base.
+        for rotulo, valor in (
+            ("alíquota", self.aliquota),
+            ("alíquota adicional", self.adicional_aliquota),
+        ):
+            if valor >= Decimal("1"):
+                raise ValueError(
+                    f"Tributo '{self.codigo}': {rotulo} de {valor} "
+                    "ultrapassaria a própria base."
+                )
+
+
+@dataclass(frozen=True)
+class EncargoApurado:
+    """
+    Um tributo fora da base da venda, já calculado.
+
+    Guarda o adicional em campo próprio para a tela poder mostrar a
+    composição: um IRPJ que soma alíquota normal e adicional exibido
+    como número único esconde de onde veio.
+    """
+
+    codigo: str
+    nome: str
+    base: str
+    base_valor: Decimal
+    aliquota: Decimal
+    valor_normal: Decimal
+    valor_adicional: Decimal
+    observacao: str = ""
+
+    @property
+    def valor(self) -> Decimal:
+        """Tributo devido no período."""
+        return self.valor_normal + self.valor_adicional
+
+    @property
+    def aliquota_efetiva(self) -> Decimal:
+        """
+        Tributo ÷ base. Com adicional, fica acima da alíquota nominal.
+
+        Devolve zero quando a base é zero, em vez de dividir por zero:
+        base zerada é situação normal (mês sem lucro tributável), não
+        erro de configuração.
+        """
+        if self.base_valor == 0:
+            return Decimal("0")
+        return self.valor / self.base_valor
+
+
+# ---------------------------------------------------------------------
+# Parâmetros do arquivo
+# ---------------------------------------------------------------------
 @dataclass(frozen=True)
 class ParametrosTributarios:
     """
@@ -148,6 +280,12 @@ class ParametrosTributarios:
 
     regimes: Dict[str, Regime]
     opcoes: Opcoes = field(default_factory=Opcoes)
+
+    # Tributos fora da base da venda. Ficam no nível do arquivo, e não
+    # dentro de cada regime, porque a Reforma não os altera: são os
+    # mesmos no cenário atual e no da Reforma.
+    encargos: Tuple[TributoSobreBase, ...] = ()
+
     versao: int = 1
     atualizado_em: str = ""
     fonte: str = ""
@@ -161,7 +299,15 @@ class ParametrosTributarios:
             )
         return self.regimes[codigo]
 
+    @property
+    def encargos_ativos(self) -> Tuple[TributoSobreBase, ...]:
+        """Só os encargos ligados, que são os que entram no cálculo."""
+        return tuple(e for e in self.encargos if e.ativo)
 
+
+# ---------------------------------------------------------------------
+# Resultado da apuração da venda
+# ---------------------------------------------------------------------
 @dataclass(frozen=True)
 class TributoApurado:
     """Um tributo já calculado sobre uma venda concreta."""

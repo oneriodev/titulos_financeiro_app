@@ -22,6 +22,7 @@ from src.analises.tributario.modelos import (
     ParametrosTributarios,
     Regime,
     Tributo,
+    TributoSobreBase,
 )
 
 # .../src/analises/tributario/motor/parametros.py
@@ -78,6 +79,38 @@ def _montar_tributo(dados: Dict[str, Any], regime: str) -> Tributo:
         ),
     )
 
+def _montar_encargo(dados: Dict[str, Any]) -> TributoSobreBase:
+    """
+    Monta um tributo fora da base da venda, a partir do YAML.
+
+    Os campos do adicional são opcionais: a maioria dos encargos não tem
+    faixa. Ausentes, viram zero, e aí o adicional não produz valor
+    nenhum — não é preciso condicional no cálculo.
+    """
+    for campo in ("codigo", "nome", "base", "aliquota"):
+        if campo not in dados:
+            raise ValueError(
+                f"Encargos: um tributo está sem o campo obrigatório "
+                f"'{campo}'."
+            )
+
+    codigo = str(dados["codigo"])
+    contexto = f"Encargo '{codigo}'"
+
+    return TributoSobreBase(
+        codigo=codigo,
+        nome=str(dados["nome"]),
+        base=str(dados["base"]),
+        aliquota=para_decimal(dados["aliquota"], contexto),
+        ativo=bool(dados.get("ativo", True)),
+        adicional_aliquota=para_decimal(
+            dados.get("adicional_aliquota", 0), f"{contexto} (adicional)"
+        ),
+        adicional_limite=para_decimal(
+            dados.get("adicional_limite", 0), f"{contexto} (limite)"
+        ),
+        observacao=str(dados.get("observacao", "")),
+    )
 
 def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
     """
@@ -112,6 +145,11 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
         )
 
     opcoes_brutas = dados.get("opcoes") or {}
+    
+    # Seção opcional: um arquivo sem encargos continua válido, e é o
+    # caso de quem só quer simular a tributação da venda.
+    encargos_brutos = dados.get("encargos") or []
+    encargos = tuple(_montar_encargo(item) for item in encargos_brutos)
 
     return ParametrosTributarios(
         regimes=regimes,
@@ -120,6 +158,7 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
                 opcoes_brutas.get("excluir_icms_da_base", False)
             )
         ),
+        encargos=encargos,
         versao=int(dados.get("versao", 1)),
         atualizado_em=str(dados.get("atualizado_em", "")),
         fonte=str(dados.get("fonte", "")),
