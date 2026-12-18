@@ -16,19 +16,12 @@ from typing import Dict, Tuple
 import pandas as pd
 import streamlit as st
 
-from src.analises.tributario.persistencia.repositorio import (
-    carregar_cenario,
-    excluir_cenario,
-    garantir_banco,
-    listar_cenarios,
-    salvar_cenario,
-)
-from src.core.persistencia.sessao import armazenamento_persistente
-from src.core.ui.auth import usuario_logado
-
 from src.analises.tributario.modelos import (
+    BASE_FOLHA,
+    BASE_RESULTADO,
     MODO_POR_DENTRO,
     MODO_POR_FORA,
+    ROTULOS_DE_BASE,
     Opcoes,
     ParametrosTributarios,
     Regime,
@@ -41,9 +34,23 @@ from src.analises.tributario.motor.arredondamento import (
     formatar_percentual,
 )
 from src.analises.tributario.motor.cascata import TIPO_TOTAL, montar_cascata
+from src.analises.tributario.motor.consolidacao import consolidar
 from src.analises.tributario.motor.edicao import aplicar_edicao
+from src.analises.tributario.motor.encargos import apurar_encargos
 from src.analises.tributario.motor.parametros import carregar_parametros
-from src.core.visualization.charts import grafico_cascata
+from src.analises.tributario.persistencia.repositorio import (
+    carregar_cenario,
+    excluir_cenario,
+    garantir_banco,
+    listar_cenarios,
+    salvar_cenario,
+)
+from src.core.persistencia.sessao import armazenamento_persistente
+from src.core.ui.auth import usuario_logado
+from src.core.visualization.charts import (
+    grafico_barras_vertical,
+    grafico_cascata,
+)
 
 CEM = Decimal("100")
 
@@ -52,6 +59,16 @@ MODO_POR_TRIBUTO = "Por imposto"
 
 ROTULO_DENTRO = "Por dentro"
 ROTULO_FORA = "Por fora"
+
+# Rótulos do gráfico de composição. Diferentes de ROTULOS_DE_BASE de
+# propósito: lá o nome é da base ("Faturamento"), aqui é do tributo que
+# incide sobre ela. Uma barra de R$ 26.250 escrita "Faturamento" seria
+# lida como se o faturamento fosse 26.250.
+ROTULOS_DE_COMPOSICAO = {
+    "venda": "Sobre a venda",
+    BASE_FOLHA: "Sobre a folha",
+    BASE_RESULTADO: "Sobre o lucro",
+}
 
 AJUDA_INCIDENCIA = (
     "Por dentro: o tributo já está no preço (ICMS, PIS/COFINS). "
@@ -68,6 +85,7 @@ CODIGO_ALIQUOTA_UNICA = regime_aliquota_unica(
 # Onde o aviso de carregar/excluir espera até poder ser desenhado.
 # Callback não desenha nada, então a mensagem atravessa a passada aqui.
 CHAVE_AVISO = "tributario_aviso_cenario"
+
 
 def _percentual_para_fracao(valor: float) -> Decimal:
     """
@@ -285,6 +303,7 @@ def _nota_de_equivalencia(resultado: ResultadoVenda) -> None:
         f"Alíquota somada de {formatar_percentual(soma)} por fora equivale a "
         f"{formatar_percentual(resultado.carga_efetiva)} do preço final."
     )
+
 
 # ---------------------------------------------------------------------
 # Cenários salvos
@@ -522,11 +541,10 @@ def _secao_cenarios(
     """Bloco de salvar e reabrir cenários."""
     st.subheader("Cenários salvos")
 
-    def _secao_cenarios(
-    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
-) -> None:
-        """Bloco de salvar e reabrir cenários."""
-    st.subheader("Cenários salvos")
+    st.caption(
+        "O cenário grava apenas a simulação da venda. Folha e resultado "
+        "ainda não entram no histórico."
+    )
 
     _mostrar_aviso()
 
@@ -550,6 +568,220 @@ def _secao_cenarios(
 
     with coluna_historico:
         _lista_de_cenarios()
+
+
+# ---------------------------------------------------------------------
+# Tributos fora da base da venda
+# ---------------------------------------------------------------------
+def _entradas_de_base() -> dict:
+    """
+    As bases que o operador informa: folha e lucro tributável.
+
+    O lucro é digitado, nunca deduzido do faturamento: ele depende de
+    CMV e despesas, que o app ainda não tem. Calcular por fora disso
+    seria apresentar estimativa como fato.
+    """
+    esquerda, direita = st.columns(2)
+
+    with esquerda:
+        folha = st.number_input(
+            "Folha de pagamento (R$)",
+            min_value=0.00,
+            value=0.00,
+            step=1_000.00,
+            format="%.2f",
+            help=(
+                "Total da folha no período, base do INSS patronal, RAT, "
+                "Terceiros e FGTS."
+            ),
+            key="tributario_base_folha",
+        )
+
+    with direita:
+        lucro = st.number_input(
+            "Lucro tributável (R$)",
+            min_value=0.00,
+            value=0.00,
+            step=1_000.00,
+            format="%.2f",
+            help=(
+                "Informado pelo operador, não deduzido do faturamento: "
+                "depende de CMV e despesas, que esta tela não tem. "
+                "Prejuízo no período é base zero."
+            ),
+            key="tributario_base_resultado",
+        )
+
+    return {
+        BASE_FOLHA: Decimal(str(folha)),
+        BASE_RESULTADO: Decimal(str(lucro)),
+    }
+
+
+def _tabela_de_encargos(encargos) -> list:
+    """
+    Detalhe por encargo, já formatado.
+
+    O adicional aparece em coluna própria: um IRPJ exibido como número
+    único esconde que parte dele vem da faixa.
+    """
+    return [
+        {
+            "Tributo": encargo.nome,
+            "Base": ROTULOS_DE_BASE.get(encargo.base, encargo.base),
+            "Valor da base": formatar_moeda(encargo.base_valor),
+            "Alíquota": formatar_percentual(encargo.aliquota),
+            "Adicional": formatar_moeda(encargo.valor_adicional),
+            "Valor": formatar_moeda(encargo.valor),
+            "Observação": encargo.observacao,
+        }
+        for encargo in encargos
+    ]
+
+def _tabela_de_encargos(encargos) -> list:
+    """
+    Detalhe por encargo, já formatado.
+
+    O adicional aparece em coluna própria: um IRPJ exibido como número
+    único esconde que parte dele vem da faixa.
+    """
+    return [
+        {
+            "Tributo": encargo.nome,
+            "Base": ROTULOS_DE_BASE.get(encargo.base, encargo.base),
+            "Valor da base": formatar_moeda(encargo.base_valor),
+            "Alíquota": formatar_percentual(encargo.aliquota),
+            "Adicional": formatar_moeda(encargo.valor_adicional),
+            "Valor": formatar_moeda(encargo.valor),
+            "Observação": encargo.observacao,
+        }
+        for encargo in encargos
+    ]
+
+def _indicadores_consolidados(impacto) -> None:
+    """
+    O retrato das três famílias somadas.
+
+    O quarto indicador é o delicado: ele divide tributo de folha por
+    faturamento, o que mistura bases. A ajuda diz, com todas as letras,
+    que não é alíquota e não se compara com a de um regime.
+    """
+    colunas = st.columns(4)
+
+    with colunas[0]:
+        st.metric(
+            "Sobre a venda",
+            formatar_moeda(impacto.total_venda),
+            help="Tributos incidentes sobre o faturamento.",
+        )
+
+    with colunas[1]:
+        st.metric(
+            "Folha e resultado",
+            formatar_moeda(impacto.total_encargos),
+            help="Tributos sobre a folha de pagamento e sobre o lucro.",
+        )
+
+    with colunas[2]:
+        st.metric(
+            "Total de tributos",
+            formatar_moeda(impacto.total_geral),
+            help="Tudo o que sai do caixa por tributo no período.",
+        )
+
+    with colunas[3]:
+        st.metric(
+            "Peso sobre o faturamento",
+            formatar_percentual(impacto.peso_sobre_faturamento),
+            help=(
+                "Total de tributos ÷ faturamento. NÃO é alíquota e não se "
+                "compara com a de um regime: o numerador inclui tributos "
+                "que não incidem sobre a venda. Serve para dimensionar o "
+                "consumo de caixa."
+            ),
+        )
+
+
+def _grafico_de_composicao(impacto) -> None:
+    """Quanto cada família pesa no total."""
+    totais = impacto.totais_por_base
+
+    dados = pd.DataFrame(
+        {
+            "Família": [
+                ROTULOS_DE_COMPOSICAO.get(base, base) for base in totais
+            ],
+            "Total": [float(valor) for valor in totais.values()],
+        }
+    )
+
+    st.plotly_chart(
+        grafico_barras_vertical(
+            dados,
+            coluna_categoria="Família",
+            titulo="Tributos por base de incidência",
+        ),
+        width="stretch",
+    )
+
+
+def _secao_encargos(
+    parametros: ParametrosTributarios, resultado: ResultadoVenda
+) -> None:
+    """Bloco dos tributos que não incidem sobre a venda."""
+    encargos_configurados = parametros.encargos_ativos
+
+    if not encargos_configurados:
+        return
+
+    st.subheader("Tributos fora da venda")
+    st.caption(
+        "Folha e resultado não incidem sobre o preço: entram aqui porque "
+        "saem do mesmo caixa. A Reforma não altera estes tributos."
+    )
+
+    bases = _entradas_de_base()
+
+    if all(valor == 0 for valor in bases.values()):
+        st.caption(
+            "Informe a folha e/ou o lucro tributável para ver o impacto "
+            "total no caixa."
+        )
+        return
+
+    try:
+        encargos = apurar_encargos(encargos_configurados, bases)
+    except ValueError as erro:
+        st.warning(str(erro))
+        return
+
+    impacto = consolidar(resultado, encargos)
+
+    st.divider()
+    _indicadores_consolidados(impacto)
+
+    st.divider()
+
+    grafico, detalhe = st.columns([2, 3])
+
+    with grafico:
+        _grafico_de_composicao(impacto)
+
+    with detalhe:
+        st.subheader("Detalhe por encargo")
+        st.dataframe(
+            _tabela_de_encargos(encargos),
+            width="stretch",
+            hide_index=True,
+        )
+
+    st.caption(
+        "Confirme com o contador da empresa a alíquota do RAT (CNAE e FAP "
+        "do ano), o código FPAS que define a contribuição a Terceiros, e "
+        "se o IRPJ é apurado por mês ou por trimestre — isso muda o "
+        "limite do adicional."
+    )
+
 
 # ---------------------------------------------------------------------
 # Aba
@@ -645,6 +877,9 @@ def renderizar_aba_simulador(contexto) -> None:
             width="stretch",
             hide_index=True,
         )
+
+    st.divider()
+    _secao_encargos(parametros, resultado)
 
     st.divider()
     _secao_cenarios(regime, resultado, opcoes)
