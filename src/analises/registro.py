@@ -18,6 +18,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 import pandas as pd
 
+from src.analises.tributario.tab_historico import renderizar_aba_historico
 from src.analises.abertos.layout import LAYOUT_ABERTOS
 from src.analises.abertos.preparo import obter_data_corte, preparar_abertos
 from src.analises.abertos.tab_resumo import renderizar_aba_resumo
@@ -173,6 +174,10 @@ def _aba_simulador(contexto: ContextoAnalise) -> None:
     renderizar_aba_simulador(contexto)
 
 
+
+def _aba_historico(contexto: ContextoAnalise) -> None:
+    renderizar_aba_historico(contexto)
+
 ABA_DADOS = Aba("🗂️ Dados", _aba_dados)
 
 
@@ -218,9 +223,11 @@ ANALISES: Dict[str, Analise] = {
     # alíquotas na própria tela, e o app não pede upload nem filtros.
     SIMULADOR: Analise(
         nome=SIMULADOR,
-        abas=(Aba("🧮 Simulador", _aba_simulador),),
-        identificador_arquivo="simulador_tributario",
-    ),
+        abas=(
+            Aba("🧮 Simulador", _aba_simulador),
+            Aba("📈 Histórico", _aba_historico),
+        ),
+    )
 }
 
 

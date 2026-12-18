@@ -223,3 +223,32 @@ def grafico_cascata(
     fig.update_xaxes(title=None)
 
     return _aplicar_layout(fig, titulo)
+
+
+
+def grafico_linha_percentual(
+    dados: pd.DataFrame, coluna_x: str, coluna_y: str, titulo: str
+) -> go.Figure:
+    """
+    Linha de um indicador percentual ao longo do tempo.
+
+    Existe ao lado de grafico_evolucao, e não no lugar dele, porque
+    aquele formata o eixo em reais e monta o título pela granularidade
+    do período. Indicador percentual precisa de outro eixo e de outra
+    leitura; forçar um só gráfico para os dois casos encheria a função
+    de condicionais.
+    """
+    fig = px.line(
+        dados,
+        x=coluna_x,
+        y=coluna_y,
+        markers=True,
+        color_discrete_sequence=[COR_PRIMARIA],
+    )
+    fig.update_traces(
+        line=dict(width=3),
+        hovertemplate="<b>%{x}</b><br>%{y:.2f}%<extra></extra>",
+    )
+    fig.update_xaxes(title=None)
+    fig.update_yaxes(ticksuffix="%", tickformat=",.2f")
+    return _aplicar_layout(fig, titulo)
