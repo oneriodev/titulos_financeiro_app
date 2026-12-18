@@ -55,7 +55,7 @@ def para_decimal(valor: Any, contexto: str) -> Decimal:
 
 
 def _montar_tributo(dados: Dict[str, Any], regime: str) -> Tributo:
-    """Monta um Tributo a partir de um item da lista do YAML."""
+    """Monta um Tributo da venda a partir de um item da lista do YAML."""
     for campo in ("codigo", "nome", "aliquota", "modo"):
         if campo not in dados:
             raise ValueError(
@@ -77,7 +77,9 @@ def _montar_tributo(dados: Dict[str, Any], regime: str) -> Tributo:
         base_pode_excluir_icms=bool(
             dados.get("base_pode_excluir_icms", False)
         ),
+        gera_credito=bool(dados.get("gera_credito", False)),
     )
+
 
 def _montar_encargo(dados: Dict[str, Any]) -> TributoSobreBase:
     """
@@ -112,6 +114,7 @@ def _montar_encargo(dados: Dict[str, Any]) -> TributoSobreBase:
         observacao=str(dados.get("observacao", "")),
     )
 
+
 def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
     """
     Converte o dicionário já lido do YAML em objetos validados.
@@ -145,7 +148,7 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
         )
 
     opcoes_brutas = dados.get("opcoes") or {}
-    
+
     # Seção opcional: um arquivo sem encargos continua válido, e é o
     # caso de quem só quer simular a tributação da venda.
     encargos_brutos = dados.get("encargos") or []

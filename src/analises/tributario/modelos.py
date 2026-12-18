@@ -70,6 +70,11 @@ class Tributo:
     # A base deste tributo desconta o ICMS quando a opção está ligada.
     base_pode_excluir_icms: bool = False
 
+    # A compra deste tributo gera crédito a abater do débito da venda.
+    # Declarado aqui, e não deduzido do nome: ICMS-ST não gera, porque o
+    # imposto já foi recolhido antes na cadeia.
+    gera_credito: bool = False
+
     def __post_init__(self) -> None:
         if self.modo not in MODOS_VALIDOS:
             raise ValueError(
@@ -264,6 +269,22 @@ class EncargoApurado:
             return Decimal("0")
         return self.valor / self.base_valor
 
+@dataclass(frozen=True)
+class CreditoApurado:
+    """
+    Crédito de um tributo sobre as compras do período.
+
+    A alíquota aqui é a do próprio regime, o que é uma aproximação: o
+    crédito real é o destacado na nota do fornecedor, que varia pelo
+    estado de origem e pelo produto. Serve para dimensionar o caixa, não
+    para apurar.
+    """
+
+    codigo: str
+    nome: str
+    base_valor: Decimal
+    aliquota: Decimal
+    valor: Decimal
 
 # ---------------------------------------------------------------------
 # Parâmetros do arquivo

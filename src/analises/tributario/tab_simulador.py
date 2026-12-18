@@ -47,6 +47,7 @@ from src.analises.tributario.persistencia.repositorio import (
 )
 from src.core.persistencia.sessao import armazenamento_persistente
 from src.core.ui.auth import usuario_logado
+from src.analises.tributario.motor.creditos import apurar_creditos
 from src.core.visualization.charts import (
     grafico_barras_vertical,
     grafico_cascata,
@@ -571,19 +572,47 @@ def _secao_cenarios(
 
 
 # ---------------------------------------------------------------------
-# Tributos fora da base da venda
+# Impacto no caixa: débito, crédito e encargos
 # ---------------------------------------------------------------------
-def _entradas_de_base() -> dict:
+def _entradas_do_periodo(tem_credito: bool) -> tuple:
     """
-    As bases que o operador informa: folha e lucro tributável.
+    As bases que o operador informa para o período.
 
     O lucro é digitado, nunca deduzido do faturamento: ele depende de
     CMV e despesas, que o app ainda não tem. Calcular por fora disso
     seria apresentar estimativa como fato.
-    """
-    esquerda, direita = st.columns(2)
 
-    with esquerda:
+    O campo de compras só aparece quando o regime tem tributo que
+    declara gerar crédito. No modo de alíquota única não há — e um campo
+    que não produz efeito confunde mais do que ajuda.
+    """
+    if tem_credito:
+        coluna_compras, coluna_folha, coluna_lucro = st.columns(3)
+    else:
+        coluna_compras = None
+        coluna_folha, coluna_lucro = st.columns(2)
+
+    compras = Decimal("0")
+
+    if coluna_compras is not None:
+        with coluna_compras:
+            valor = st.number_input(
+                "Compras com direito a crédito (R$)",
+                min_value=0.00,
+                value=0.00,
+                step=1_000.00,
+                format="%.2f",
+                help=(
+                    "Compras do período que geram crédito — não o total "
+                    "comprado. Cesta básica com alíquota zero, "
+                    "monofásicos e fornecedor do Simples não geram "
+                    "crédito cheio."
+                ),
+                key="tributario_base_compras",
+            )
+            compras = Decimal(str(valor))
+
+    with coluna_folha:
         folha = st.number_input(
             "Folha de pagamento (R$)",
             min_value=0.00,
@@ -597,7 +626,7 @@ def _entradas_de_base() -> dict:
             key="tributario_base_folha",
         )
 
-    with direita:
+    with coluna_lucro:
         lucro = st.number_input(
             "Lucro tributável (R$)",
             min_value=0.00,
@@ -612,11 +641,26 @@ def _entradas_de_base() -> dict:
             key="tributario_base_resultado",
         )
 
-    return {
+    bases = {
         BASE_FOLHA: Decimal(str(folha)),
         BASE_RESULTADO: Decimal(str(lucro)),
     }
 
+    return compras, bases
+
+
+def _tabela_de_creditos(creditos) -> list:
+    """Detalhe do crédito por tributo."""
+    return [
+        {
+            "Tributo": credito.nome,
+            "Compras com crédito": formatar_moeda(credito.base_valor),
+            "Alíquota": formatar_percentual(credito.aliquota),
+            "Crédito": formatar_moeda(credito.valor),
+        }
+        for credito in creditos
+    ]
+
 
 def _tabela_de_encargos(encargos) -> list:
     """
@@ -638,72 +682,89 @@ def _tabela_de_encargos(encargos) -> list:
         for encargo in encargos
     ]
 
-def _tabela_de_encargos(encargos) -> list:
-    """
-    Detalhe por encargo, já formatado.
-
-    O adicional aparece em coluna própria: um IRPJ exibido como número
-    único esconde que parte dele vem da faixa.
-    """
-    return [
-        {
-            "Tributo": encargo.nome,
-            "Base": ROTULOS_DE_BASE.get(encargo.base, encargo.base),
-            "Valor da base": formatar_moeda(encargo.base_valor),
-            "Alíquota": formatar_percentual(encargo.aliquota),
-            "Adicional": formatar_moeda(encargo.valor_adicional),
-            "Valor": formatar_moeda(encargo.valor),
-            "Observação": encargo.observacao,
-        }
-        for encargo in encargos
-    ]
 
 def _indicadores_consolidados(impacto) -> None:
     """
-    O retrato das três famílias somadas.
+    O retrato das três pontas: débito, crédito e encargos.
 
-    O quarto indicador é o delicado: ele divide tributo de folha por
-    faturamento, o que mistura bases. A ajuda diz, com todas as letras,
-    que não é alíquota e não se compara com a de um regime.
+    Em duas linhas de propósito. A primeira é a conta da venda, que
+    termina no saldo a recolher; a segunda é o desembolso do período.
+    Numa linha só, o leitor somaria débito com encargos e chegaria a um
+    total que não sai do caixa.
+
+    O "peso sobre o faturamento" é o indicador delicado: ele divide
+    tributo de folha por faturamento, o que mistura bases. A ajuda diz,
+    com todas as letras, que não é alíquota.
     """
-    colunas = st.columns(4)
+    primeira = st.columns(3)
 
-    with colunas[0]:
+    with primeira[0]:
         st.metric(
-            "Sobre a venda",
+            "Débito da venda",
             formatar_moeda(impacto.total_venda),
-            help="Tributos incidentes sobre o faturamento.",
+            help="Tributos incidentes sobre o faturamento, antes do crédito.",
         )
 
-    with colunas[1]:
+    with primeira[1]:
+        st.metric(
+            "Crédito das compras",
+            formatar_moeda(impacto.total_creditos),
+            help=(
+                "Crédito das compras do período, calculado com a alíquota "
+                "deste regime. Aproximação: o crédito real é o destacado "
+                "na nota do fornecedor."
+            ),
+        )
+
+    with primeira[2]:
+        st.metric(
+            "Saldo a recolher",
+            formatar_moeda(impacto.saldo_venda_a_recolher),
+            help="Débito menos crédito. Nunca fica negativo.",
+        )
+
+    segunda = st.columns(3)
+
+    with segunda[0]:
         st.metric(
             "Folha e resultado",
             formatar_moeda(impacto.total_encargos),
             help="Tributos sobre a folha de pagamento e sobre o lucro.",
         )
 
-    with colunas[2]:
+    with segunda[1]:
         st.metric(
-            "Total de tributos",
+            "Desembolso total",
             formatar_moeda(impacto.total_geral),
-            help="Tudo o que sai do caixa por tributo no período.",
+            help=(
+                "O que efetivamente sai do caixa: saldo a recolher mais "
+                "os encargos."
+            ),
         )
 
-    with colunas[3]:
+    with segunda[2]:
         st.metric(
             "Peso sobre o faturamento",
             formatar_percentual(impacto.peso_sobre_faturamento),
             help=(
-                "Total de tributos ÷ faturamento. NÃO é alíquota e não se "
+                "Desembolso ÷ faturamento. NÃO é alíquota e não se "
                 "compara com a de um regime: o numerador inclui tributos "
-                "que não incidem sobre a venda. Serve para dimensionar o "
-                "consumo de caixa."
+                "que não incidem sobre a venda e desconta crédito de "
+                "compras. Serve para dimensionar o consumo de caixa."
             ),
+        )
+
+    if impacto.saldo_credor > 0:
+        st.info(
+            f"O crédito superou o débito em "
+            f"{formatar_moeda(impacto.saldo_credor)}. Isso **não** é "
+            "dinheiro a receber: é saldo credor, abatido no período "
+            "seguinte. O desembolso da venda neste período é zero."
         )
 
 
 def _grafico_de_composicao(impacto) -> None:
-    """Quanto cada família pesa no total."""
+    """Quanto cada família pesa no desembolso."""
     totais = impacto.totais_por_base
 
     dados = pd.DataFrame(
@@ -719,43 +780,58 @@ def _grafico_de_composicao(impacto) -> None:
         grafico_barras_vertical(
             dados,
             coluna_categoria="Família",
-            titulo="Tributos por base de incidência",
+            titulo="Desembolso por base de incidência",
         ),
         width="stretch",
     )
 
 
-def _secao_encargos(
-    parametros: ParametrosTributarios, resultado: ResultadoVenda
+def _secao_impacto(
+    parametros: ParametrosTributarios,
+    regime: Regime,
+    resultado: ResultadoVenda,
 ) -> None:
-    """Bloco dos tributos que não incidem sobre a venda."""
+    """Bloco do impacto no caixa: crédito das compras e encargos."""
     encargos_configurados = parametros.encargos_ativos
+    tem_credito = any(t.gera_credito for t in regime.ativos)
 
-    if not encargos_configurados:
+    if not encargos_configurados and not tem_credito:
         return
 
-    st.subheader("Tributos fora da venda")
+    st.subheader("Impacto no caixa")
     st.caption(
-        "Folha e resultado não incidem sobre o preço: entram aqui porque "
-        "saem do mesmo caixa. A Reforma não altera estes tributos."
+        "O que sai do caixa não é o débito da venda: é o débito menos o "
+        "crédito das compras, mais os tributos sobre folha e resultado — "
+        "que não incidem no preço, mas saem do mesmo caixa."
     )
 
-    bases = _entradas_de_base()
-
-    if all(valor == 0 for valor in bases.values()):
+    if not tem_credito:
         st.caption(
-            "Informe a folha e/ou o lucro tributável para ver o impacto "
-            "total no caixa."
+            "O modo de alíquota única não abre crédito: ele tem um "
+            "tributo sintético só. Use o modo **Por imposto** para "
+            "simular o crédito das compras."
+        )
+
+    compras, bases = _entradas_do_periodo(tem_credito)
+
+    nada_informado = compras == 0 and all(
+        valor == 0 for valor in bases.values()
+    )
+    if nada_informado:
+        st.caption(
+            "Informe compras, folha e/ou lucro tributável para ver o "
+            "desembolso do período."
         )
         return
 
     try:
+        creditos = apurar_creditos(regime, compras)
         encargos = apurar_encargos(encargos_configurados, bases)
     except ValueError as erro:
         st.warning(str(erro))
         return
 
-    impacto = consolidar(resultado, encargos)
+    impacto = consolidar(resultado, encargos, creditos)
 
     st.divider()
     _indicadores_consolidados(impacto)
@@ -768,12 +844,21 @@ def _secao_encargos(
         _grafico_de_composicao(impacto)
 
     with detalhe:
-        st.subheader("Detalhe por encargo")
-        st.dataframe(
-            _tabela_de_encargos(encargos),
-            width="stretch",
-            hide_index=True,
-        )
+        if creditos:
+            st.subheader("Crédito das compras")
+            st.dataframe(
+                _tabela_de_creditos(creditos),
+                width="stretch",
+                hide_index=True,
+            )
+
+        if encargos:
+            st.subheader("Detalhe por encargo")
+            st.dataframe(
+                _tabela_de_encargos(encargos),
+                width="stretch",
+                hide_index=True,
+            )
 
     st.caption(
         "Confirme com o contador da empresa a alíquota do RAT (CNAE e FAP "
@@ -781,7 +866,6 @@ def _secao_encargos(
         "se o IRPJ é apurado por mês ou por trimestre — isso muda o "
         "limite do adicional."
     )
-
 
 # ---------------------------------------------------------------------
 # Aba
@@ -879,7 +963,7 @@ def renderizar_aba_simulador(contexto) -> None:
         )
 
     st.divider()
-    _secao_encargos(parametros, resultado)
+    _secao_impacto(parametros, regime, resultado)
 
     st.divider()
     _secao_cenarios(regime, resultado, opcoes)

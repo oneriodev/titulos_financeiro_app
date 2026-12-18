@@ -1,10 +1,21 @@
 """
-Consolidação do impacto tributário: venda + folha + resultado.
+Consolidação do impacto tributário: venda, crédito, folha e resultado.
 
-Junta o que vem de dois cálculos de natureza diferente — a apuração da
-venda (apuracao.py, com por dentro/por fora e exclusão de base) e os
-encargos (encargos.py, base × alíquota) — num único retrato do que sai
+Junta cálculos de natureza diferente — a apuração da venda (apuracao.py,
+com por dentro/por fora e exclusão de base), o crédito das compras
+(creditos.py) e os encargos (encargos.py) — num único retrato do que sai
 do caixa.
+
+Duas distinções que o código mantém separadas de propósito:
+
+1. Débito não é desembolso. O que sai do caixa é o débito menos o
+   crédito das compras. Por isso existem total_venda (o débito) e
+   saldo_venda_a_recolher (o que efetivamente se paga).
+
+2. Crédito maior que débito NÃO é dinheiro de volta: vira saldo credor,
+   abatido no período seguinte. O saldo a recolher nunca fica negativo, e
+   o excedente aparece em saldo_credor — senão alguém planejaria uma
+   entrada de caixa que não existe.
 
 ATENÇÃO ao indicador peso_sobre_faturamento: ele NÃO é uma alíquota.
 Dividir INSS por faturamento mistura bases, porque a folha não incide
@@ -17,7 +28,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Dict, Tuple
 
-from src.analises.tributario.modelos import EncargoApurado, ResultadoVenda
+from src.analises.tributario.modelos import (
+    CreditoApurado,
+    EncargoApurado,
+    ResultadoVenda,
+)
 
 ZERO = Decimal("0")
 
@@ -25,19 +40,42 @@ ZERO = Decimal("0")
 @dataclass(frozen=True)
 class ImpactoTributario:
     """
-    O que a tributação consome, somando as três famílias.
+    O que a tributação consome, somando as famílias e abatendo créditos.
 
     Guarda o ResultadoVenda inteiro, e não só o total, para a tela poder
     mostrar a cascata da venda ao lado do consolidado sem recalcular.
     """
 
     venda: ResultadoVenda
-    encargos: Tuple[EncargoApurado, ...]
+    encargos: Tuple[EncargoApurado, ...] = ()
+    creditos: Tuple[CreditoApurado, ...] = ()
 
     @property
     def total_venda(self) -> Decimal:
-        """Tributos incidentes sobre a venda."""
+        """Débito: tributos incidentes sobre a venda, antes do crédito."""
         return self.venda.total_tributos
+
+    @property
+    def total_creditos(self) -> Decimal:
+        """Crédito das compras do período."""
+        return sum((c.valor for c in self.creditos), ZERO)
+
+    @property
+    def saldo_venda_a_recolher(self) -> Decimal:
+        """
+        Débito menos crédito, nunca abaixo de zero.
+
+        Crédito que sobra não é restituído: vira saldo credor para o
+        período seguinte (ver saldo_credor).
+        """
+        saldo = self.total_venda - self.total_creditos
+        return saldo if saldo > ZERO else ZERO
+
+    @property
+    def saldo_credor(self) -> Decimal:
+        """Crédito que sobrou e será abatido no período seguinte."""
+        saldo = self.total_creditos - self.total_venda
+        return saldo if saldo > ZERO else ZERO
 
     @property
     def total_encargos(self) -> Decimal:
@@ -45,18 +83,28 @@ class ImpactoTributario:
         return sum((e.valor for e in self.encargos), ZERO)
 
     @property
-    def total_geral(self) -> Decimal:
-        """Tudo o que sai do caixa por conta de tributo no período."""
+    def total_bruto(self) -> Decimal:
+        """Débito mais encargos, antes de abater crédito."""
         return self.total_venda + self.total_encargos
+
+    @property
+    def total_geral(self) -> Decimal:
+        """
+        O que efetivamente sai do caixa no período.
+
+        É o saldo a recolher da venda mais os encargos. Sem créditos
+        informados, coincide com total_bruto.
+        """
+        return self.saldo_venda_a_recolher + self.total_encargos
 
     @property
     def peso_sobre_faturamento(self) -> Decimal:
         """
-        Total de tributos ÷ faturamento bruto.
+        Desembolso tributário ÷ faturamento bruto.
 
         NÃO é alíquota e não se compara com a de um regime: o numerador
-        inclui tributos que não incidem sobre a venda. Serve para
-        dimensionar o consumo de caixa, nada além disso.
+        inclui tributos que não incidem sobre a venda e desconta crédito
+        de compras. Serve para dimensionar o consumo de caixa.
 
         Faturamento zero devolve zero em vez de erro: simular só a folha,
         sem venda, é uso legítimo da tela.
@@ -70,10 +118,10 @@ class ImpactoTributario:
         """
         Total por família de base, para o gráfico de composição.
 
-        A venda entra com a chave 'venda' para o retrato ficar completo
-        num dicionário só.
+        A venda entra pelo saldo a recolher, não pelo débito: o gráfico
+        mostra desembolso, e é o mesmo critério do total_geral.
         """
-        totais: Dict[str, Decimal] = {"venda": self.total_venda}
+        totais: Dict[str, Decimal] = {"venda": self.saldo_venda_a_recolher}
 
         for encargo in self.encargos:
             totais[encargo.base] = totais.get(encargo.base, ZERO) + encargo.valor
@@ -84,12 +132,17 @@ class ImpactoTributario:
 def consolidar(
     venda: ResultadoVenda,
     encargos: Tuple[EncargoApurado, ...] = (),
+    creditos: Tuple[CreditoApurado, ...] = (),
 ) -> ImpactoTributario:
     """
-    Junta a apuração da venda com os encargos do período.
+    Junta a apuração da venda com os créditos e os encargos do período.
 
-    Sem encargos informados, devolve o retrato só da venda — e aí o
+    Sem encargos nem créditos, devolve o retrato só da venda — e aí o
     peso_sobre_faturamento coincide com a carga_efetiva. É o estado em
-    que a tela fica enquanto o operador não preenche folha nem lucro.
+    que a tela fica enquanto o operador não preenche nada.
     """
-    return ImpactoTributario(venda=venda, encargos=tuple(encargos))
+    return ImpactoTributario(
+        venda=venda,
+        encargos=tuple(encargos),
+        creditos=tuple(creditos),
+    )

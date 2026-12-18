@@ -28,6 +28,14 @@
 #
 # Esses dois atributos existem para que a regra da exclusão more aqui, no
 # arquivo de parâmetros, e não dentro do código procurando por nomes.
+#
+# gera_credito   a compra deste tributo gera crédito a abater do débito
+#                da venda (não cumulatividade). ICMS-ST não gera: o
+#                imposto já foi recolhido antes na cadeia. O crédito é
+#                calculado sobre as compras COM DIREITO A CRÉDITO
+#                informadas na tela, usando a alíquota deste arquivo —
+#                aproximação, porque o crédito real é o destacado na nota
+#                do fornecedor, que varia por estado de origem e produto.
 
 versao: 1
 atualizado_em: "2026-12-11"
@@ -119,13 +127,17 @@ regimes:
         modo: dentro
         ativo: true
         compoe_icms: true
+        gera_credito: true
 
+      # Não gera crédito: o ICMS-ST já foi recolhido antes na cadeia,
+      # pelo substituto tributário.
       - codigo: icms_st
         nome: "ICMS-ST"
         aliquota: 0.00
         modo: dentro
         ativo: false
         compoe_icms: true
+        gera_credito: false
 
       - codigo: pis
         nome: "PIS"
@@ -133,6 +145,7 @@ regimes:
         modo: dentro
         ativo: true
         base_pode_excluir_icms: true
+        gera_credito: true
 
       - codigo: cofins
         nome: "COFINS"
@@ -140,6 +153,7 @@ regimes:
         modo: dentro
         ativo: true
         base_pode_excluir_icms: true
+        gera_credito: true
 
   reforma:
     nome: "Reforma (IBS + CBS)"
@@ -149,19 +163,25 @@ regimes:
         aliquota: 0.0865
         modo: fora
         ativo: true
+        gera_credito: true
 
       - codigo: ibs
         nome: "IBS"
         aliquota: 0.1785
         modo: fora
         ativo: true
+        gera_credito: true
 
       # O Imposto Seletivo integra a base do IBS e da CBS na legislação.
       # O motor ainda não trata essa composição, por isso ele entra
       # desligado. Ao ligar, o resultado é uma aproximação: registre a
       # limitação em docs/premissas_tributarias.md.
+      #
+      # Também não gera crédito: é tributo de caráter extrafiscal, fora
+      # da sistemática não cumulativa do IBS/CBS.
       - codigo: imposto_seletivo
         nome: "Imposto Seletivo"
         aliquota: 0.00
         modo: fora
         ativo: false
+        gera_credito: false
