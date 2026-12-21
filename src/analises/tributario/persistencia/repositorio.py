@@ -22,21 +22,27 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from functools import lru_cache
-from src.core.persistencia.sessao import criar_tabelas, sessao
 
 from sqlalchemy import select
 
-from src.analises.tributario.modelos import Opcoes, ResultadoVenda
+from src.analises.tributario.modelos import (
+    BasesDoPeriodo,
+    Opcoes,
+    Regime,
+    ResultadoVenda,
+    TributoSobreBase,
+)
 from src.analises.tributario.persistencia.tabelas import (
     VERSAO_PAYLOAD_ATUAL,
     CenarioTributario,
 )
-from src.core.persistencia.sessao import sessao
+from src.core.persistencia.sessao import criar_tabelas, sessao
 
 # O SQLite ignora o limite do String(120); um Postgres não ignoraria.
 # Validar em Python é o que faz o comportamento ser igual nos dois.
 TAMANHO_MAXIMO_NOME = 120
 TAMANHO_MAXIMO_USUARIO = 60
+
 
 @lru_cache(maxsize=None)
 def garantir_banco(url: str | None = None) -> None:
@@ -47,7 +53,7 @@ def garantir_banco(url: str | None = None) -> None:
     create_all a cada interação seria ida ao disco à toa.
 
     Fica aqui, e não no app.py, porque é este módulo que conhece a
-    tabela — o import dele no topo do arquivo é o que a registra no
+    tabela — o import dela no topo do arquivo é o que a registra no
     Base.metadata. Se um dia houver tabela de outra análise, aí sim vale
     centralizar a criação no ponto de entrada.
     """
@@ -92,22 +98,31 @@ def _para_resumo(registro: CenarioTributario) -> ResumoCenario:
 
 
 def montar_payload(
-    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+    regime: Regime,
+    resultado: ResultadoVenda,
+    opcoes: Opcoes,
+    periodo: BasesDoPeriodo | None = None,
+    encargos: tuple[TributoSobreBase, ...] = (),
 ) -> dict:
     """
     Serializa o cenário inteiro para o campo JSON.
 
     Recebe o Regime separado porque ResultadoVenda.regime guarda só o
     código dele, como texto, e a lista resultado.tributos traz apenas os
-    tributos que estavam ativos — sem as flags ativo, compoe_icms e
-    base_pode_excluir_icms. Sem o Regime, reabrir o cenário não
-    conseguiria repor os tributos que o operador tinha desligado.
+    tributos que estavam ativos — sem as flags ativo, compoe_icms,
+    base_pode_excluir_icms e gera_credito. Sem o Regime, reabrir o
+    cenário não conseguiria repor os tributos que o operador tinha
+    desligado.
 
-    Guarda as alíquotas como estavam no momento da simulação, não as do
-    tax_rates.yaml: senão reabrir um cenário antigo mostraria os
-    parâmetros de hoje sobre os resultados de ontem, e os números não
-    fechariam.
+    Guarda as ENTRADAS do período e as ALÍQUOTAS dos encargos, nunca os
+    valores calculados: estes saem daquelas, e guardar resultado
+    derivado é convite a ficar inconsistente. As alíquotas vão junto
+    pelo mesmo motivo do regime — se o YAML mudar o INSS de 20% para
+    21%, reabrir um cenário de dezembro tem que mostrar os 20% que
+    valiam, não os 21% de hoje.
     """
+    periodo = periodo or BasesDoPeriodo()
+
     return {
         "regime": {
             "codigo": regime.codigo,
@@ -121,6 +136,7 @@ def montar_payload(
                     "ativo": tributo.ativo,
                     "compoe_icms": tributo.compoe_icms,
                     "base_pode_excluir_icms": tributo.base_pode_excluir_icms,
+                    "gera_credito": tributo.gera_credito,
                 }
                 for tributo in regime.tributos
             ],
@@ -128,6 +144,24 @@ def montar_payload(
         "opcoes": {
             "excluir_icms_da_base": opcoes.excluir_icms_da_base,
         },
+        "periodo": {
+            "compras_com_credito": str(periodo.compras_com_credito),
+            "folha": str(periodo.folha),
+            "lucro_tributavel": str(periodo.lucro_tributavel),
+        },
+        "encargos": [
+            {
+                "codigo": encargo.codigo,
+                "nome": encargo.nome,
+                "base": encargo.base,
+                "aliquota": str(encargo.aliquota),
+                "ativo": encargo.ativo,
+                "adicional_aliquota": str(encargo.adicional_aliquota),
+                "adicional_limite": str(encargo.adicional_limite),
+                "observacao": encargo.observacao,
+            }
+            for encargo in encargos
+        ],
         "resultado": {
             "preco_bruto": str(resultado.preco_bruto),
             "receita_liquida": str(resultado.receita_liquida),
@@ -147,6 +181,7 @@ def montar_payload(
         },
     }
 
+
 def _validar_texto(valor: str, rotulo: str, tamanho: int) -> str:
     """Recusa vazio e texto longo demais, com mensagem sem dado dentro."""
     limpo = (valor or "").strip()
@@ -165,6 +200,8 @@ def salvar_cenario(
     opcoes: Opcoes,
     observacao: str | None = None,
     url: str | None = None,
+    periodo: BasesDoPeriodo | None = None,
+    encargos: tuple[TributoSobreBase, ...] = (),
 ) -> int:
     """
     Grava um cenário e devolve o id.
@@ -177,6 +214,9 @@ def salvar_cenario(
       só.
     - resultado.regime já é o código do regime em texto, não o objeto.
       Por isso o Regime vem como parâmetro separado, para o payload.
+
+    Os parâmetros periodo e encargos vêm depois de url de propósito:
+    assim as chamadas que já existiam continuam válidas sem mudança.
     """
     nome_limpo = _validar_texto(nome, "O nome do cenário", TAMANHO_MAXIMO_NOME)
     usuario_limpo = _validar_texto(
@@ -194,7 +234,8 @@ def salvar_cenario(
         carga_efetiva=resultado.carga_efetiva,
         versao_payload=VERSAO_PAYLOAD_ATUAL,
         payload=json.dumps(
-            montar_payload(regime, resultado, opcoes), ensure_ascii=False
+            montar_payload(regime, resultado, opcoes, periodo, encargos),
+            ensure_ascii=False,
         ),
     )
 
@@ -203,7 +244,7 @@ def salvar_cenario(
         aberta.flush()  # força o INSERT para o id existir antes do commit
         return registro.id
 
-    
+
 def listar_cenarios(
     limite: int = 100, url: str | None = None
 ) -> list[ResumoCenario]:
@@ -235,6 +276,10 @@ def carregar_cenario(
 
     A tela precisa dos dois: o resumo para o cabeçalho, o payload para
     repor as alíquotas nos campos.
+
+    Não normaliza o payload por versão: quem consome usa .get com padrão
+    zero. Um cenário gravado na versão 1 simplesmente não tem as chaves
+    'periodo' e 'encargos'.
     """
     with sessao(url) as aberta:
         registro = aberta.get(CenarioTributario, id_cenario)

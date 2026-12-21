@@ -286,6 +286,29 @@ class CreditoApurado:
     aliquota: Decimal
     valor: Decimal
 
+@dataclass(frozen=True)
+class BasesDoPeriodo:
+    """
+    O que o operador informa além do faturamento.
+
+    Existe para não espalhar três parâmetros soltos pelas assinaturas do
+    repositório e da tela. Todos com padrão zero: simular só a venda é o
+    uso mais comum.
+    """
+
+    compras_com_credito: Decimal = Decimal("0")
+    folha: Decimal = Decimal("0")
+    lucro_tributavel: Decimal = Decimal("0")
+
+    @property
+    def vazio(self) -> bool:
+        """Nada informado: a tela não tem o que consolidar."""
+        return (
+            self.compras_com_credito == 0
+            and self.folha == 0
+            and self.lucro_tributavel == 0
+        )
+
 # ---------------------------------------------------------------------
 # Parâmetros do arquivo
 # ---------------------------------------------------------------------

@@ -24,7 +24,7 @@ from src.core.persistencia.base import Base, DecimalTexto
 
 # Suba este número sempre que a estrutura do JSON mudar de forma que um
 # cenário antigo não possa mais ser lido do mesmo jeito.
-VERSAO_PAYLOAD_ATUAL = 1
+VERSAO_PAYLOAD_ATUAL = 2
 
 
 class CenarioTributario(Base):
