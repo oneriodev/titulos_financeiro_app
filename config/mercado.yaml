@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------
+# Indicadores de mercado — Análise de Mercado.
+#
+# Só informação pública. Nenhum dado da empresa entra nestas consultas.
+#
+# ATENÇÃO: o código de uma série do SGS não é auto-explicativo, e um
+# código errado traz dado errado com aparência de dado certo. Antes de
+# ativar qualquer série nova, confira com:
+#
+#   python scripts/conferir_serie_sgs.py <codigo>
+#
+# e compare o nome, a unidade e os últimos valores com o site do Banco
+# Central. Só então mude "ativa" para true.
+# ---------------------------------------------------------------------
+#
+# codigo_sgs     número da série no Sistema Gerenciador de Séries
+#                Temporais do Banco Central.
+# unidade        como o valor é divulgado. Serve para o rótulo da tela e
+#                para ninguém somar coisas de unidades diferentes.
+# periodicidade  diária, mensal ou trimestral. A tela mostra isso porque
+#                a defasagem de cada série é diferente.
+# cache_horas    por quanto tempo a aba reaproveita a resposta.
+# conferida_em   quando o código foi conferido contra a fonte.
+#
+# Cobertura do calendário: a meta Selic (432) é publicada todo dia,
+# inclusive sábado e domingo, porque é uma meta vigente. A Selic efetiva
+# (1178) e o CDI (4389) só existem em dia útil. A média de 12 meses da
+# meta soma cerca de 365 pontos; a das outras, cerca de 252. Comparar o
+# nível entre elas é legítimo; comparar as médias exige saber disso.
+
+versao: 1
+atualizado_em: "2026-12-22"
+
+indicadores:
+
+  - codigo: selic_meta
+    nome: "Meta Selic (Copom)"
+    fonte: "Banco Central (SGS)"
+    codigo_sgs: 432
+    unidade: "% ao ano"
+    periodicidade: diaria
+    cache_horas: 6
+    ativa: true
+    conferida_em: "2026-12-22"
+    observacao: "Meta definida pelo Copom. É a taxa citada no noticiário; a efetiva (1178) fica alguns centésimos abaixo."
+
+  - codigo: selic
+    nome: "Selic efetiva anualizada"
+    fonte: "Banco Central (SGS)"
+    codigo_sgs: 1178
+    unidade: "% ao ano"
+    periodicidade: diaria
+    cache_horas: 6
+    ativa: true
+    conferida_em: "2026-12-22"
+    observacao: "Taxa média ajustada das operações compromissadas de um dia útil, base 252. Só dia útil."
+
+  # Conferida em 22/12/2026 por dois caminhos: o título oficial da série
+  # ("Taxa de juros - CDI anualizada base 252", BCB-Demab, diária, % a.a.)
+  # e a aritmética contra a série 12, o CDI diário —
+  # (1 + 0,00050788)^252 − 1 = 13,65% a.a., igual ao que a 4389 devolve.
+  - codigo: cdi
+    nome: "CDI anualizado"
+    fonte: "Banco Central (SGS)"
+    codigo_sgs: 4389
+    unidade: "% ao ano"
+    periodicidade: diaria
+    cache_horas: 6
+    ativa: true
+    conferida_em: "2026-12-22"
+    observacao: "Base 252. Anda colado na Selic efetiva, por isso os valores quase coincidem. Só dia útil."
