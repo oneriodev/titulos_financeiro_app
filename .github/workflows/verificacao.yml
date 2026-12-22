@@ -73,5 +73,9 @@ jobs:
       - name: Instalar o pip-audit
         run: pip install pip-audit
 
-      - name: Auditar dependências
-        run: pip-audit -r requirements.txt
+            - name: Auditar dependências
+        # CVE-2026-137940 (pillow): sem versão corrigida publicada no PyPI
+        # até 22/12/2026. O app não usa ImageMath nem processa imagens do
+        # usuário, então o caminho vulnerável não é alcançável. Remover este
+        # ignore assim que a 13.1.0 for publicada.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
