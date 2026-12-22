@@ -1,0 +1,10 @@
+# Ferramentas de desenvolvimento. NÃO entram no requirements.txt: o
+# Streamlit Cloud instala aquele arquivo, e teste não roda em produção.
+#
+# O ruff vai com versão exata de propósito. Cada versão traz regras
+# padrão diferentes, e sem fixar isso a sua máquina e o CI discordam
+# sobre "o lint passou" — foi o que aconteceu em 22/12/2026, com a 0.16
+# aqui e a 0.17 na máquina do desenvolvedor.
+pytest>=8.0
+ruff==0.17.8
+pip-audit>=2.7
