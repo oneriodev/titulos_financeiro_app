@@ -7,10 +7,10 @@ declaração e não conhece nenhuma análise em particular — foi o que
 permitiu tirar de lá o `if analise.nome == QUITADOS ... else`, que não
 escalava para a terceira análise.
 
-Uma análise pode ter zero fontes. É o caso do simulador tributário: o
-operador digita o faturamento e as alíquotas, e não há arquivo para
-importar. O fluxo de upload e os filtros só aparecem para quem declara
-fonte.
+Uma análise pode ter zero fontes. É o caso do simulador tributário, em
+que o operador digita o faturamento e as alíquotas, e da Análise de
+Mercado, que só consulta APIs públicas. O fluxo de upload e os filtros
+só aparecem para quem declara fonte.
 """
 
 from dataclasses import dataclass
@@ -18,22 +18,23 @@ from typing import Callable, Dict, Optional, Tuple
 
 import pandas as pd
 
-from src.analises.tributario.tab_historico import renderizar_aba_historico
 from src.analises.abertos.layout import LAYOUT_ABERTOS
 from src.analises.abertos.preparo import obter_data_corte, preparar_abertos
 from src.analises.abertos.tab_resumo import renderizar_aba_resumo
 from src.analises.abertos.tab_vencimentos import renderizar_aba_vencimentos
+from src.analises.mercado.tab_juros import renderizar_aba_juros
 from src.analises.quitados.layout import LAYOUT_QUITADOS
+from src.analises.quitados.tab_cartoes import renderizar_aba_cartoes
+from src.analises.quitados.tab_metricas import renderizar_aba_metricas
+from src.analises.tributario.tab_historico import renderizar_aba_historico
 from src.analises.tributario.tab_simulador import renderizar_aba_simulador
 from src.core.layout import Layout
 from src.core.ui.aba_dados import renderizar_aba_dados
-from src.analises.quitados.kpis import calcular_totais
-from src.analises.quitados.tab_cartoes import renderizar_aba_cartoes
-from src.analises.quitados.tab_metricas import renderizar_aba_metricas
 
 QUITADOS = "Títulos Quitados"
 ABERTOS = "Títulos Abertos"
 SIMULADOR = "Simulador Tributário"
+MERCADO = "Análise de Mercado"
 
 
 # ---------------------------------------------------------------------
@@ -174,9 +175,13 @@ def _aba_simulador(contexto: ContextoAnalise) -> None:
     renderizar_aba_simulador(contexto)
 
 
-
 def _aba_historico(contexto: ContextoAnalise) -> None:
     renderizar_aba_historico(contexto)
+
+
+def _aba_juros(contexto: ContextoAnalise) -> None:
+    renderizar_aba_juros(contexto)
+
 
 ABA_DADOS = Aba("🗂️ Dados", _aba_dados)
 
@@ -219,15 +224,25 @@ ANALISES: Dict[str, Analise] = {
         calcular_data_corte=obter_data_corte,
         preparo=preparar_abertos,
     ),
-        # Sem fonte declarada: o operador informa o faturamento e as
+    # Sem fonte declarada: o operador informa o faturamento e as
     # alíquotas na própria tela, e o app não pede upload nem filtros.
+    # O identificador_arquivo existe para o nome do arquivo exportado
+    # não sair com acento, como sairia do nome da análise.
     SIMULADOR: Analise(
         nome=SIMULADOR,
         abas=(
             Aba("🧮 Simulador", _aba_simulador),
             Aba("📈 Histórico", _aba_historico),
         ),
-    )
+        identificador_arquivo="simulador_tributario",
+    ),
+    # Sem fonte e sem dado da empresa: só consulta APIs públicas. É a
+    # primeira análise que abre sem nenhum arquivo importado.
+    MERCADO: Analise(
+        nome=MERCADO,
+        abas=(Aba("💹 Juros", _aba_juros),),
+        identificador_arquivo="mercado",
+    ),
 }
 
 

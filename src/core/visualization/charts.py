@@ -15,6 +15,23 @@ from config.settings import (
     ESCALA_CORES,
 )
 
+# Sequência DISCRETA de cores, para gráficos de várias séries.
+#
+# Diferente de ESCALA_CORES, que é o nome de uma escala CONTÍNUA (usada
+# em color_continuous_scale nas barras). Passar aquela como
+# color_discrete_sequence faz o Plotly percorrer a string letra a letra
+# e tentar usar "B" como cor.
+#
+# Começa pelas cores do projeto, para as primeiras séries manterem a
+# identidade visual, e continua com uma paleta qualitativa quando
+# houver mais séries do que cores próprias.
+SEQUENCIA_DISCRETA = [
+    COR_PRIMARIA,
+    COR_ACUMULADO,
+    COR_ALERTA,
+    *px.colors.qualitative.Set2,
+]
+
 
 def _aplicar_layout(fig: go.Figure, titulo: str) -> go.Figure:
     fig.update_layout(
@@ -87,7 +104,6 @@ def grafico_barras_horizontal(
     return _aplicar_layout(fig, titulo)
 
 
-
 def grafico_barras_ordenado(
     dados: pd.DataFrame, coluna_categoria: str, titulo: str
 ) -> go.Figure:
@@ -108,8 +124,11 @@ def grafico_barras_ordenado(
     fig.update_traces(
         hovertemplate="<b>%{x}</b><br>Total: R$ %{y:,.2f}<extra></extra>"
     )
-    fig.update_xaxes(categoryorder="array", categoryarray=dados[coluna_categoria],
-                     title=None)
+    fig.update_xaxes(
+        categoryorder="array",
+        categoryarray=dados[coluna_categoria],
+        title=None,
+    )
     fig.update_yaxes(tickprefix="R$ ", tickformat=",.0f")
     fig.update_layout(coloraxis_showscale=False)
     return _aplicar_layout(fig, titulo)
@@ -182,6 +201,7 @@ def grafico_desembolso(
     )
     return fig
 
+
 def grafico_cascata(
     rotulos: list,
     valores: list,
@@ -225,9 +245,12 @@ def grafico_cascata(
     return _aplicar_layout(fig, titulo)
 
 
-
 def grafico_linha_percentual(
-    dados: pd.DataFrame, coluna_x: str, coluna_y: str, titulo: str
+    dados: pd.DataFrame,
+    coluna_x: str,
+    coluna_y: str,
+    titulo: str,
+    coluna_serie: str | None = None,
 ) -> go.Figure:
     """
     Linha de um indicador percentual ao longo do tempo.
@@ -237,18 +260,52 @@ def grafico_linha_percentual(
     do período. Indicador percentual precisa de outro eixo e de outra
     leitura; forçar um só gráfico para os dois casos encheria a função
     de condicionais.
+
+    Com coluna_serie, desenha uma linha por valor dessa coluna e mostra
+    a legenda — é o caso de comparar três taxas no mesmo gráfico. Sem
+    ela, uma linha só, na cor primária.
     """
-    fig = px.line(
-        dados,
-        x=coluna_x,
-        y=coluna_y,
-        markers=True,
-        color_discrete_sequence=[COR_PRIMARIA],
-    )
+    if coluna_serie:
+        fig = px.line(
+            dados,
+            x=coluna_x,
+            y=coluna_y,
+            color=coluna_serie,
+            color_discrete_sequence=SEQUENCIA_DISCRETA,
+        )
+        fig.update_traces(line=dict(width=2))
+    else:
+        fig = px.line(
+            dados,
+            x=coluna_x,
+            y=coluna_y,
+            markers=True,
+            color_discrete_sequence=[COR_PRIMARIA],
+        )
+        fig.update_traces(line=dict(width=3))
+
     fig.update_traces(
-        line=dict(width=3),
-        hovertemplate="<b>%{x}</b><br>%{y:.2f}%<extra></extra>",
+        hovertemplate="<b>%{x}</b><br>%{y:.2f}%<extra></extra>"
     )
     fig.update_xaxes(title=None)
     fig.update_yaxes(ticksuffix="%", tickformat=",.2f")
-    return _aplicar_layout(fig, titulo)
+
+    figura = _aplicar_layout(fig, titulo)
+
+    # _aplicar_layout desliga a legenda, que é o certo nos gráficos de
+    # uma série só. Com várias, sem legenda não dá para saber qual é
+    # qual.
+    if coluna_serie:
+        figura.update_layout(
+            showlegend=True,
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="left",
+                x=0,
+                title=None,
+            ),
+        )
+
+    return figura
