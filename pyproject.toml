@@ -1,0 +1,43 @@
+# Configuração das ferramentas do projeto.
+#
+# Existe sobretudo para FIXAR a lista de regras do Ruff. Sem ela, cada
+# versão do Ruff traz um conjunto padrão diferente — hoje a máquina do
+# desenvolvedor tem a 0.17 e o ambiente de revisão tinha a 0.16, e "o
+# lint passou" significava coisas diferentes nas duas. Com a lista
+# declarada, máquina e CI concordam.
+
+[tool.ruff]
+line-length = 79
+
+# Governa quais modernizações a regra UP sugere. Mantido no mínimo que
+# o projeto declara suportar, e não na versão instalada na máquina do
+# desenvolvedor: o código precisa rodar no Streamlit Cloud também.
+target-version = "py312"
+
+[tool.ruff.lint]
+# E4/E7/E9/F  erros de verdade: import quebrado, nome indefinido,
+#             variável não usada. São o conjunto padrão do Ruff.
+# I           ordem dos imports. Entrou porque import fora de ordem e
+#             import esquecido foram os erros mais frequentes do
+#             projeto até aqui.
+# UP          sintaxe moderna: typing.Dict -> dict, Optional[X] ->
+#             X | None. Resolve a dívida de anotações depreciadas que
+#             o documento de contexto registra.
+# B           bugbear: pega defeitos reais, como argumento padrão
+#             mutável e zip sem strict.
+#
+# Deliberadamente FORA:
+#
+# FURB  manda trocar Decimal("100") por Decimal(100). Dá no mesmo para
+#       literal inteiro, mas é a forma que sustenta a disciplina de
+#       precisão do motor tributário. Ligar isso convidaria alguém a
+#       escrever Decimal(0.17) um dia, achando que segue a convenção.
+# DTZ   exigiria fuso em todo datetime. O app roda num fuso só, e o
+#       que precisa de UTC (consultada_em das séries) já usa.
+# E501  as linhas longas são mensagens de erro e docstrings, onde
+#       quebrar piora a leitura.
+# RUF   acusa os # noqa deliberados do scripts/conferir_serie_sgs.py.
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
