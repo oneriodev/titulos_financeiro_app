@@ -1,4 +1,3 @@
-
 """
 Exportação dos dados tratados para CSV e XLSX.
 
@@ -57,9 +56,6 @@ def exportar_csv(df: pd.DataFrame) -> bytes:
     )
 
     return conteudo.encode("utf-8-sig")
-
-
-
 
 
 def exportar_xlsx(df: pd.DataFrame) -> bytes:
@@ -159,28 +155,3 @@ def exportar_xlsx(df: pd.DataFrame) -> bytes:
             planilha.column_dimensions[letra].width = largura
 
     return buffer.getvalue()
-
-    original = dados.copy(deep=True)
-
-    conteudo = exportar_xlsx(dados)
-    planilha = load_workbook(
-        io.BytesIO(conteudo)
-    ).active
-
-    # Datas preservadas sem horário significativo.
-    assert planilha["A2"].value == datetime(2026, 6, 12)
-    assert planilha["A3"].value == datetime(2026, 7, 13)
-
-    assert planilha["A2"].number_format == "DD/MM/YYYY"
-    assert planilha["B2"].number_format == "DD/MM/YYYY"
-
-    # Colunas possuem largura suficiente.
-    assert planilha.column_dimensions["A"].width >= 18
-    assert planilha.column_dimensions["B"].width >= 18
-
-    # Valores financeiros continuam numéricos.
-    assert planilha["C2"].value == pytest.approx(2356.00)
-    assert planilha["C3"].value == pytest.approx(2028.00)
-
-    # A exportação não modifica os dados originais.
-    pd.testing.assert_frame_equal(dados, original)
