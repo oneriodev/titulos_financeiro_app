@@ -12,7 +12,6 @@ from config.settings import (
     COLUNA_DIAS_ATRASO,
     COLUNA_DT_VENCIMENTO,
 )
-
 from src.analises.abertos.preparo import (
     COLUNA_DIAS_PARA_VENCER,
     COLUNA_FAIXA_PRAZO,

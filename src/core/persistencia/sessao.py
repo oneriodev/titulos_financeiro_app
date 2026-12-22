@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from sqlalchemy import Engine, create_engine
@@ -126,7 +126,7 @@ def armazenamento_persistente(url: str | None = None) -> bool:
     return not Path("/mount/src").exists()
 
 
-@lru_cache(maxsize=None)
+@cache
 def _engine_para(url: str) -> Engine:
     """
     Engine única por URL.

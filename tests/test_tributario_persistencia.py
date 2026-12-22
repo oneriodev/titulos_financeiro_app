@@ -12,6 +12,9 @@ from decimal import Decimal
 
 import pytest
 
+# Import necessário para registrar a tabela no Base.metadata antes do
+# create_all. Sem ele o banco nasce vazio.
+import src.analises.tributario.persistencia.tabelas  # noqa: F401
 from src.analises.tributario.modelos import (
     MODO_POR_DENTRO,
     Opcoes,
@@ -25,10 +28,6 @@ from src.analises.tributario.persistencia.repositorio import (
     salvar_cenario,
 )
 from src.core.persistencia.sessao import criar_tabelas
-
-# Import necessário para registrar a tabela no Base.metadata antes do
-# create_all. Sem ele o banco nasce vazio.
-import src.analises.tributario.persistencia.tabelas  # noqa: F401
 
 
 @pytest.fixture

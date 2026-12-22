@@ -3,7 +3,6 @@ Agregações temporais: granularidade, evolução e concentração por período.
 Usadas por qualquer análise que tenha uma data de referência.
 """
 
-from typing import Tuple
 
 import pandas as pd
 
@@ -46,7 +45,7 @@ def _rotulo_dia(datas: pd.Series) -> pd.Series:
     return datas.dt.strftime("%d/%m") + " (" + dia_semana + ")"
 
 
-def _serie_periodo(datas: pd.Series, granularidade: str) -> Tuple[pd.Series, pd.Series]:
+def _serie_periodo(datas: pd.Series, granularidade: str) -> tuple[pd.Series, pd.Series]:
     """
     Devolve (rótulo exibido, chave de ordenação) para cada data.
     """
@@ -67,7 +66,7 @@ def evolucao_temporal(
     df: pd.DataFrame,
     coluna_valor: str,
     coluna_data: str = COLUNA_DATA_PADRAO,
-) -> Tuple[pd.DataFrame, str]:
+) -> tuple[pd.DataFrame, str]:
     """
     Soma os valores por período. Retorna (dataframe, granularidade).
     """

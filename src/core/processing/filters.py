@@ -5,20 +5,20 @@ Módulo sem dependência do Streamlit, para facilitar testes.
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import List, Optional
 
 import pandas as pd
 
 from config.settings import COLUNA_EMPRESA, COLUNA_ESPECIE
 
+
 @dataclass
 class Filtros:
     """Seleções feitas pelo usuário. Campos vazios significam 'sem filtro'."""
 
-    data_inicio: Optional[date] = None
-    data_fim: Optional[date] = None
-    empresas: List[int] = field(default_factory=list)
-    especies: List[str] = field(default_factory=list)
+    data_inicio: date | None = None
+    data_fim: date | None = None
+    empresas: list[int] = field(default_factory=list)
+    especies: list[str] = field(default_factory=list)
 
     @property
     def quantidade_ativos(self) -> int:

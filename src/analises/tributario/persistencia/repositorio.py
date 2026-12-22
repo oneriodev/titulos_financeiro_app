@@ -21,7 +21,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from functools import lru_cache
+from functools import cache
 
 from sqlalchemy import select
 
@@ -44,7 +44,7 @@ TAMANHO_MAXIMO_NOME = 120
 TAMANHO_MAXIMO_USUARIO = 60
 
 
-@lru_cache(maxsize=None)
+@cache
 def garantir_banco(url: str | None = None) -> None:
     """
     Cria a tabela na primeira chamada do processo.

@@ -13,7 +13,7 @@ de virar Decimal. Decimal(0.17) carrega o erro binário do float
 
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 import yaml
 
@@ -54,7 +54,7 @@ def para_decimal(valor: Any, contexto: str) -> Decimal:
         ) from erro
 
 
-def _montar_tributo(dados: Dict[str, Any], regime: str) -> Tributo:
+def _montar_tributo(dados: dict[str, Any], regime: str) -> Tributo:
     """Monta um Tributo da venda a partir de um item da lista do YAML."""
     for campo in ("codigo", "nome", "aliquota", "modo"):
         if campo not in dados:
@@ -81,7 +81,7 @@ def _montar_tributo(dados: Dict[str, Any], regime: str) -> Tributo:
     )
 
 
-def _montar_encargo(dados: Dict[str, Any]) -> TributoSobreBase:
+def _montar_encargo(dados: dict[str, Any]) -> TributoSobreBase:
     """
     Monta um tributo fora da base da venda, a partir do YAML.
 
@@ -115,7 +115,7 @@ def _montar_encargo(dados: Dict[str, Any]) -> TributoSobreBase:
     )
 
 
-def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
+def montar_parametros(dados: dict[str, Any]) -> ParametrosTributarios:
     """
     Converte o dicionário já lido do YAML em objetos validados.
 
@@ -131,7 +131,7 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
             "O arquivo de parâmetros não declara nenhum regime em 'regimes'."
         )
 
-    regimes: Dict[str, Regime] = {}
+    regimes: dict[str, Regime] = {}
     for codigo, conteudo in regimes_brutos.items():
         lista = (conteudo or {}).get("tributos") or []
         if not lista:
@@ -169,7 +169,7 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosTributarios:
 
 
 def carregar_parametros(
-    caminho: Optional[Path] = None,
+    caminho: Path | None = None,
 ) -> ParametrosTributarios:
     """
     Lê e valida o arquivo de parâmetros tributários.

@@ -2,7 +2,6 @@
 Barra lateral da aplicação: escolha da análise, upload do arquivo e filtros.
 """
 
-from typing import List, Optional
 
 import pandas as pd
 import streamlit as st
@@ -52,7 +51,7 @@ def _descartar_arquivo_e_filtros() -> None:
 # ---------------------------------------------------------------------
 # Escolha da análise
 # ---------------------------------------------------------------------
-def selecionar_analise(opcoes: List[str]) -> str:
+def selecionar_analise(opcoes: list[str]) -> str:
     """
     Desenha o seletor de análise e devolve a escolha.
 
@@ -86,7 +85,7 @@ def _tamanho_em_mb(arquivo) -> float:
     return arquivo.size / (1024 * 1024)
 
 
-def renderizar_sidebar() -> Optional[object]:
+def renderizar_sidebar() -> object | None:
     """
     Desenha a área de upload e devolve o arquivo enviado pelo usuário.
 

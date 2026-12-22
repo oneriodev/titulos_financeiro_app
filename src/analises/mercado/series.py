@@ -17,7 +17,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Tuple
 
 PERIODICIDADE_DIARIA = "diaria"
 PERIODICIDADE_MENSAL = "mensal"
@@ -65,7 +64,7 @@ class Serie:
     unidade: str
     fonte: str
     periodicidade: str
-    pontos: Tuple[PontoSerie, ...]
+    pontos: tuple[PontoSerie, ...]
     consultada_em: datetime
 
     def __post_init__(self) -> None:
@@ -116,6 +115,6 @@ def para_decimal(valor, contexto: str) -> Decimal:
         ) from erro
 
 
-def ordenar(pontos: Tuple[PontoSerie, ...]) -> Tuple[PontoSerie, ...]:
+def ordenar(pontos: tuple[PontoSerie, ...]) -> tuple[PontoSerie, ...]:
     """Do mais antigo para o mais novo, que é a ordem dos gráficos."""
     return tuple(sorted(pontos, key=lambda p: p.data))

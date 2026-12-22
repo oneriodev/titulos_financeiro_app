@@ -26,7 +26,6 @@ regime. A carga_efetiva da venda continua sendo o número comparável.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, Tuple
 
 from src.analises.tributario.modelos import (
     CreditoApurado,
@@ -47,8 +46,8 @@ class ImpactoTributario:
     """
 
     venda: ResultadoVenda
-    encargos: Tuple[EncargoApurado, ...] = ()
-    creditos: Tuple[CreditoApurado, ...] = ()
+    encargos: tuple[EncargoApurado, ...] = ()
+    creditos: tuple[CreditoApurado, ...] = ()
 
     @property
     def total_venda(self) -> Decimal:
@@ -114,14 +113,14 @@ class ImpactoTributario:
         return self.total_geral / self.venda.preco_bruto
 
     @property
-    def totais_por_base(self) -> Dict[str, Decimal]:
+    def totais_por_base(self) -> dict[str, Decimal]:
         """
         Total por família de base, para o gráfico de composição.
 
         A venda entra pelo saldo a recolher, não pelo débito: o gráfico
         mostra desembolso, e é o mesmo critério do total_geral.
         """
-        totais: Dict[str, Decimal] = {"venda": self.saldo_venda_a_recolher}
+        totais: dict[str, Decimal] = {"venda": self.saldo_venda_a_recolher}
 
         for encargo in self.encargos:
             totais[encargo.base] = totais.get(encargo.base, ZERO) + encargo.valor
@@ -131,8 +130,8 @@ class ImpactoTributario:
 
 def consolidar(
     venda: ResultadoVenda,
-    encargos: Tuple[EncargoApurado, ...] = (),
-    creditos: Tuple[CreditoApurado, ...] = (),
+    encargos: tuple[EncargoApurado, ...] = (),
+    creditos: tuple[CreditoApurado, ...] = (),
 ) -> ImpactoTributario:
     """
     Junta a apuração da venda com os créditos e os encargos do período.

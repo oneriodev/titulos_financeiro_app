@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Tuple
 
 from src.analises.mercado.series import PontoSerie, Serie
 
@@ -58,7 +57,7 @@ def _inicio_da_janela(fim: date, meses: int) -> date:
 
 def pontos_da_janela(
     serie: Serie, meses: int = MESES_DA_JANELA
-) -> Tuple[PontoSerie, ...]:
+) -> tuple[PontoSerie, ...]:
     """Pontos dentro dos últimos N meses, contados do ponto mais recente."""
     ultimo = serie.ultimo
     if ultimo is None:

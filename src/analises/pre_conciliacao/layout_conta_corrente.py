@@ -12,7 +12,6 @@ layout. O sinal financeiro será calculado em uma etapa posterior.
 from config.settings import COLUNA_EMPRESA
 from src.core.layout import Layout
 
-
 LAYOUT_CONTA_CORRENTE = Layout(
     nome="conta_corrente",
 

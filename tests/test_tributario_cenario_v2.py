@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pytest
 
+import src.analises.tributario.persistencia.tabelas  # noqa: F401
 from src.analises.tributario.modelos import (
     BASE_FOLHA,
     BASE_RESULTADO,
@@ -29,8 +30,6 @@ from src.analises.tributario.persistencia.repositorio import (
 )
 from src.analises.tributario.persistencia.tabelas import VERSAO_PAYLOAD_ATUAL
 from src.core.persistencia.sessao import criar_tabelas
-
-import src.analises.tributario.persistencia.tabelas  # noqa: F401
 
 
 @pytest.fixture

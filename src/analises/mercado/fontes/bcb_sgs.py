@@ -19,8 +19,7 @@ receber um erro genérico do servidor.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-from typing import Tuple
+from datetime import UTC, date, datetime
 
 import requests
 
@@ -55,7 +54,7 @@ def _validar_intervalo(inicio: date, fim: date, codigo_sgs: int) -> None:
         )
 
 
-def _converter(dados, codigo_sgs: int) -> Tuple[PontoSerie, ...]:
+def _converter(dados, codigo_sgs: int) -> tuple[PontoSerie, ...]:
     """
     Converte a lista do JSON em pontos.
 
@@ -156,5 +155,5 @@ def buscar_serie(
         fonte=FONTE,
         periodicidade=periodicidade,
         pontos=_converter(dados, codigo_sgs),
-        consultada_em=datetime.now(timezone.utc),
+        consultada_em=datetime.now(UTC),
     )

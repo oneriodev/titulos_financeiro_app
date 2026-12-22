@@ -7,7 +7,6 @@ análise se trata.
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List
 
 from config.settings import COLUNA_EMPRESA, COLUNA_ESPECIE, COLUNA_PESSOA
 
@@ -17,13 +16,13 @@ class Layout:
     """Regras de leitura e tratamento de um relatório."""
 
     nome: str
-    renomear: Dict[str, str]          # nome no arquivo -> nome padronizado
-    datas: List[str]                  # colunas convertidas para data
-    valores: Dict[str, str]           # chave interna -> coluna monetária
-    obrigatorias: List[str]           # sem elas a análise não funciona
+    renomear: dict[str, str]          # nome no arquivo -> nome padronizado
+    datas: list[str]                  # colunas convertidas para data
+    valores: dict[str, str]           # chave interna -> coluna monetária
+    obrigatorias: list[str]           # sem elas a análise não funciona
     data_referencia: str              # data do filtro de período
-    descartadas: List[str] = field(default_factory=list)
-    inteiros: List[str] = field(default_factory=lambda: [COLUNA_EMPRESA])
-    textos: List[str] = field(
+    descartadas: list[str] = field(default_factory=list)
+    inteiros: list[str] = field(default_factory=lambda: [COLUNA_EMPRESA])
+    textos: list[str] = field(
         default_factory=lambda: [COLUNA_PESSOA, COLUNA_ESPECIE]
     )

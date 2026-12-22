@@ -16,7 +16,6 @@ from config.settings import (
     COLUNA_ESPECIE,
     COLUNAS_VALORES,
 )
-
 from src.core.processing.filters import Filtros, aplicar_filtros
 
 

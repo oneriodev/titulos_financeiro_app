@@ -11,15 +11,14 @@ edição vale apenas para a simulação em curso.
 
 from dataclasses import replace
 from decimal import Decimal
-from typing import Dict, Optional
 
 from src.analises.tributario.modelos import Regime
 
 
 def aplicar_edicao(
     regime: Regime,
-    aliquotas: Optional[Dict[str, Decimal]] = None,
-    ativos: Optional[Dict[str, bool]] = None,
+    aliquotas: dict[str, Decimal] | None = None,
+    ativos: dict[str, bool] | None = None,
 ) -> Regime:
     """
     Devolve um regime novo com as alíquotas e os liga/desliga informados.

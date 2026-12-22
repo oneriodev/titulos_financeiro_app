@@ -6,7 +6,7 @@ arquivo de verdade, para pegar erro de indentação e campo faltando antes
 de o app subir — o mesmo papel do teste equivalente do tax_rates.yaml.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -42,7 +42,7 @@ def serie_vazia(codigo="selic"):
         fonte="Teste",
         periodicidade="diaria",
         pontos=(),
-        consultada_em=datetime.now(timezone.utc),
+        consultada_em=datetime.now(UTC),
     )
 
 
@@ -173,7 +173,7 @@ def test_entrada_vencida_continua_disponivel():
     sobreviver para servir de último valor conhecido quando a API falhar.
     """
     cache = CacheDeSeries()
-    ontem = datetime.now(timezone.utc) - timedelta(hours=30)
+    ontem = datetime.now(UTC) - timedelta(hours=30)
     cache.guardar("selic", serie_vazia(), agora=ontem)
 
     assert cache.esta_fresca("selic", horas=6) is False
@@ -182,7 +182,7 @@ def test_entrada_vencida_continua_disponivel():
 
 def test_guardar_de_novo_renova_a_frescura():
     cache = CacheDeSeries()
-    antigo = datetime.now(timezone.utc) - timedelta(hours=30)
+    antigo = datetime.now(UTC) - timedelta(hours=30)
     cache.guardar("selic", serie_vazia(), agora=antigo)
     cache.guardar("selic", serie_vazia())
 

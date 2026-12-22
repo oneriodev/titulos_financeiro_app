@@ -8,7 +8,6 @@ Apenas o hash da senha é armazenado, nunca a senha em si.
 
 import hashlib
 import hmac
-from typing import Optional
 
 import streamlit as st
 
@@ -21,7 +20,7 @@ def gerar_hash(senha: str) -> str:
     return hashlib.sha256(senha.encode("utf-8")).hexdigest()
 
 
-def _buscar_credenciais() -> Optional[dict]:
+def _buscar_credenciais() -> dict | None:
     """Lê a seção de credenciais dos secrets, se existir."""
     try:
         return dict(st.secrets[SECAO_CREDENCIAIS])
@@ -29,7 +28,7 @@ def _buscar_credenciais() -> Optional[dict]:
         return None
 
 
-def _validar(usuario: str, senha: str) -> Optional[dict]:
+def _validar(usuario: str, senha: str) -> dict | None:
     """
     Confere usuário e senha.
 

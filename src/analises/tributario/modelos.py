@@ -14,7 +14,6 @@ resultado passa por várias etapas.
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Dict, Tuple
 
 # ---------------------------------------------------------------------
 # Modos de incidência
@@ -113,10 +112,10 @@ class Regime:
 
     codigo: str
     nome: str
-    tributos: Tuple[Tributo, ...]
+    tributos: tuple[Tributo, ...]
 
     @property
-    def ativos(self) -> Tuple[Tributo, ...]:
+    def ativos(self) -> tuple[Tributo, ...]:
         """Só os tributos ligados, que são os que entram no cálculo."""
         return tuple(t for t in self.tributos if t.ativo)
 
@@ -322,13 +321,13 @@ class ParametrosTributarios:
     a origem dos parâmetros convida o operador a confiar demais.
     """
 
-    regimes: Dict[str, Regime]
+    regimes: dict[str, Regime]
     opcoes: Opcoes = field(default_factory=Opcoes)
 
     # Tributos fora da base da venda. Ficam no nível do arquivo, e não
     # dentro de cada regime, porque a Reforma não os altera: são os
     # mesmos no cenário atual e no da Reforma.
-    encargos: Tuple[TributoSobreBase, ...] = ()
+    encargos: tuple[TributoSobreBase, ...] = ()
 
     versao: int = 1
     atualizado_em: str = ""
@@ -344,7 +343,7 @@ class ParametrosTributarios:
         return self.regimes[codigo]
 
     @property
-    def encargos_ativos(self) -> Tuple[TributoSobreBase, ...]:
+    def encargos_ativos(self) -> tuple[TributoSobreBase, ...]:
         """Só os encargos ligados, que são os que entram no cálculo."""
         return tuple(e for e in self.encargos if e.ativo)
 
@@ -379,7 +378,7 @@ class ResultadoVenda:
     receita_liquida: Decimal
     total_tributos: Decimal
     carga_efetiva: Decimal
-    tributos: Tuple[TributoApurado, ...]
+    tributos: tuple[TributoApurado, ...]
 
     @property
     def imposto_por_100(self) -> Decimal:

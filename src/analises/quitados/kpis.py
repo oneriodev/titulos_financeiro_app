@@ -2,14 +2,13 @@
 Cálculo dos totais gerais exibidos nos cartões.
 """
 
-from typing import Dict
 
 import pandas as pd
 
 from config.settings import COLUNAS_VALORES
 
 
-def calcular_totais(df: pd.DataFrame) -> Dict[str, float]:
+def calcular_totais(df: pd.DataFrame) -> dict[str, float]:
     """
     Soma cada coluna de valor do arquivo.
 
@@ -17,7 +16,7 @@ def calcular_totais(df: pd.DataFrame) -> Dict[str, float]:
     Os valores vêm somados direto do relatório, sem recálculo:
     a fórmula do Consinco já é Líquido = Pago + Juros - Desconto - Compensação.
     """
-    totais: Dict[str, float] = {}
+    totais: dict[str, float] = {}
 
     for chave, coluna in COLUNAS_VALORES.items():
         if coluna in df.columns:

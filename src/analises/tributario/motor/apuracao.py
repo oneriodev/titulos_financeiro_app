@@ -19,7 +19,6 @@ IBS/CBS, a carga efetiva é exatamente esse equivalente.
 """
 
 from decimal import Decimal
-from typing import Tuple
 
 from src.analises.tributario.modelos import (
     MODO_POR_DENTRO,
@@ -43,7 +42,7 @@ OPCOES_PADRAO = Opcoes()
 # ---------------------------------------------------------------------
 def _apurar_unitario(
     regime: Regime, opcoes: Opcoes
-) -> Tuple[Tuple[TributoApurado, ...], Decimal]:
+) -> tuple[tuple[TributoApurado, ...], Decimal]:
     """
     Apura os tributos sobre um preço bruto de R$ 1,00.
 

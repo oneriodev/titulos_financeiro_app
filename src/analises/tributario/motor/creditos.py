@@ -18,7 +18,6 @@ Duas aproximações assumidas, e ambas aparecem na tela:
 """
 
 from decimal import Decimal
-from typing import Tuple
 
 from src.analises.tributario.modelos import CreditoApurado, Regime
 
@@ -27,7 +26,7 @@ ZERO = Decimal("0")
 
 def apurar_creditos(
     regime: Regime, base_compras: Decimal
-) -> Tuple[CreditoApurado, ...]:
+) -> tuple[CreditoApurado, ...]:
     """
     Crédito de cada tributo do regime que admite não cumulatividade.
 
@@ -56,6 +55,6 @@ def apurar_creditos(
     )
 
 
-def total_dos_creditos(creditos: Tuple[CreditoApurado, ...]) -> Decimal:
+def total_dos_creditos(creditos: tuple[CreditoApurado, ...]) -> Decimal:
     """Soma dos créditos a abater do débito da venda."""
     return sum((c.valor for c in creditos), ZERO)

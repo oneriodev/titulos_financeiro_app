@@ -127,6 +127,7 @@ def test_xlsx_formato_celulas_datas():
     precisamos conferir como a célula foi configurada.
     """
     from datetime import datetime
+
     from openpyxl import load_workbook
 
     dados = pd.DataFrame(

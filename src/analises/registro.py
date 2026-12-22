@@ -13,8 +13,8 @@ Mercado, que só consulta APIs públicas. O fluxo de upload e os filtros
 só aparecem para quem declara fonte.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
 
 import pandas as pd
 
@@ -55,7 +55,7 @@ class Fonte:
     chave: str
     rotulo: str
     layout: Layout
-    assinatura: Tuple[str, ...] = ()
+    assinatura: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class ContextoAnalise:
     analise: "Analise"
     dados: pd.DataFrame
     dados_completos: pd.DataFrame
-    data_corte: Optional[pd.Timestamp] = None
+    data_corte: pd.Timestamp | None = None
     nome_arquivo: str = ""
 
 
@@ -101,13 +101,13 @@ class Analise:
     """
 
     nome: str
-    abas: Tuple[Aba, ...]
-    fontes: Tuple[Fonte, ...] = ()
-    calcular_data_corte: Optional[Callable[[pd.DataFrame], pd.Timestamp]] = None
+    abas: tuple[Aba, ...]
+    fontes: tuple[Fonte, ...] = ()
+    calcular_data_corte: Callable[[pd.DataFrame], pd.Timestamp] | None = None
 
     # Recebe (dados, data_corte). A data vem None quando a análise não
     # declara calcular_data_corte.
-    preparo: Optional[Callable[..., pd.DataFrame]] = None
+    preparo: Callable[..., pd.DataFrame] | None = None
 
     # Nome curto para o arquivo exportado. Vazio, é derivado da fonte
     # ou do nome da análise.
@@ -189,7 +189,7 @@ ABA_DADOS = Aba("🗂️ Dados", _aba_dados)
 # ---------------------------------------------------------------------
 # Análises
 # ---------------------------------------------------------------------
-ANALISES: Dict[str, Analise] = {
+ANALISES: dict[str, Analise] = {
     QUITADOS: Analise(
         nome=QUITADOS,
         fontes=(
@@ -246,7 +246,7 @@ ANALISES: Dict[str, Analise] = {
 }
 
 
-def sugerir_analise(df: pd.DataFrame) -> Optional[str]:
+def sugerir_analise(df: pd.DataFrame) -> str | None:
     """
     Identifica a qual análise o arquivo pertence pelas colunas presentes.
 

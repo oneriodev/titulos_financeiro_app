@@ -14,9 +14,9 @@ mostrar nada.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Callable, Optional
+from datetime import UTC, datetime
 
 from src.analises.mercado.cache import CacheDeSeries
 from src.analises.mercado.parametros import IndicadorConfig
@@ -37,9 +37,9 @@ class ResultadoColeta:
     fora do ar — há o que mostrar e há o que avisar.
     """
 
-    serie: Optional[Serie]
+    serie: Serie | None
     origem: str
-    guardada_em: Optional[datetime] = None
+    guardada_em: datetime | None = None
     erro: str = ""
 
     @property
@@ -55,7 +55,7 @@ def obter_serie(
     config: IndicadorConfig,
     cache: CacheDeSeries,
     buscador: Callable[[IndicadorConfig], Serie],
-    agora: Optional[datetime] = None,
+    agora: datetime | None = None,
 ) -> ResultadoColeta:
     """
     Devolve a série do indicador, do cache ou da fonte.
@@ -64,7 +64,7 @@ def obter_serie(
     ErroDeFonte. Quem o monta é a aba, amarrando o cliente certo para
     cada fonte.
     """
-    agora = agora or datetime.now(timezone.utc)
+    agora = agora or datetime.now(UTC)
 
     if cache.esta_fresca(config.codigo, config.cache_horas, agora):
         entrada = cache.obter(config.codigo)

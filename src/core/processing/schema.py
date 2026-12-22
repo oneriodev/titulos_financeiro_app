@@ -2,7 +2,6 @@
 Estrutura do DataFrame: limpeza de nomes, renomeação e validação.
 """
 
-from typing import Dict, List, Tuple
 
 import pandas as pd
 
@@ -14,7 +13,7 @@ def normalizar_nomes(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def renomear_colunas(df: pd.DataFrame, mapa: Dict[str, str]) -> pd.DataFrame:
+def renomear_colunas(df: pd.DataFrame, mapa: dict[str, str]) -> pd.DataFrame:
     """
     Converte os nomes do relatório original para o vocabulário padronizado.
 
@@ -25,8 +24,8 @@ def renomear_colunas(df: pd.DataFrame, mapa: Dict[str, str]) -> pd.DataFrame:
 
 
 def validar_colunas(
-    df: pd.DataFrame, obrigatorias: List[str]
-) -> Tuple[bool, List[str]]:
+    df: pd.DataFrame, obrigatorias: list[str]
+) -> tuple[bool, list[str]]:
     """
     Verifica se todas as colunas obrigatórias estão presentes.
 

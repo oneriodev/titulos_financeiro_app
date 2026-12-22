@@ -24,8 +24,7 @@ nesta fase.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from datetime import UTC, datetime, timedelta
 
 from src.analises.mercado.series import Serie
 
@@ -37,8 +36,8 @@ class EntradaDeCache:
     serie: Serie
     guardada_em: datetime
 
-    def idade(self, agora: Optional[datetime] = None) -> timedelta:
-        return (agora or datetime.now(timezone.utc)) - self.guardada_em
+    def idade(self, agora: datetime | None = None) -> timedelta:
+        return (agora or datetime.now(UTC)) - self.guardada_em
 
 
 class CacheDeSeries:
@@ -50,20 +49,20 @@ class CacheDeSeries:
     """
 
     def __init__(self) -> None:
-        self._entradas: Dict[str, EntradaDeCache] = {}
+        self._entradas: dict[str, EntradaDeCache] = {}
 
     def guardar(
         self,
         codigo: str,
         serie: Serie,
-        agora: Optional[datetime] = None,
+        agora: datetime | None = None,
     ) -> None:
         self._entradas[codigo] = EntradaDeCache(
             serie=serie,
-            guardada_em=agora or datetime.now(timezone.utc),
+            guardada_em=agora or datetime.now(UTC),
         )
 
-    def obter(self, codigo: str) -> Optional[EntradaDeCache]:
+    def obter(self, codigo: str) -> EntradaDeCache | None:
         """A entrada guardada, fresca ou não, ou None se nunca houve."""
         return self._entradas.get(codigo)
 
@@ -71,7 +70,7 @@ class CacheDeSeries:
         self,
         codigo: str,
         horas: int,
-        agora: Optional[datetime] = None,
+        agora: datetime | None = None,
     ) -> bool:
         """
         Diz se a entrada ainda vale sem nova consulta.

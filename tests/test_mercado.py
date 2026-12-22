@@ -7,7 +7,7 @@ rodar o pytest sem internet e sem depender de o Banco Central estar no
 ar.
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -209,7 +209,7 @@ def test_periodicidade_invalida_e_recusada():
             fonte="Teste",
             periodicidade="semanal",
             pontos=(),
-            consultada_em=datetime.now(timezone.utc),
+            consultada_em=datetime.now(UTC),
         )
 
 
@@ -241,7 +241,7 @@ def serie_mensal(valores):
         fonte="Teste",
         periodicidade="mensal",
         pontos=pontos,
-        consultada_em=datetime.now(timezone.utc),
+        consultada_em=datetime.now(UTC),
     )
 
 
@@ -293,7 +293,7 @@ def test_serie_vazia_nao_tem_resumo():
         fonte="Teste",
         periodicidade="mensal",
         pontos=(),
-        consultada_em=datetime.now(timezone.utc),
+        consultada_em=datetime.now(UTC),
     )
 
     assert indicadores.resumir(serie) is None

@@ -14,8 +14,8 @@ from decimal import Decimal, InvalidOperation
 import pandas as pd
 
 from config.settings import (
-    COLUNA_EMPRESA,
     COLUNA_DT_QUITACAO,
+    COLUNA_EMPRESA,
     COLUNAS_VALORES,
 )
 

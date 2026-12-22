@@ -10,8 +10,8 @@ import pytest
 
 from config.settings import COLUNAS_VALORES
 from src.analises.pre_conciliacao.preparar import (
-    preparar_pre_conciliacao,
     preparar_conta_corrente,
+    preparar_pre_conciliacao,
     preparar_quitados,
 )
 

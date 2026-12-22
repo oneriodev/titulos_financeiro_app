@@ -9,7 +9,6 @@ diferente da dos cartões.
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Tuple
 
 from src.analises.tributario.modelos import ResultadoVenda
 
@@ -28,7 +27,7 @@ class PassoCascata:
     tipo: str
 
 
-def montar_cascata(resultado: ResultadoVenda) -> Tuple[PassoCascata, ...]:
+def montar_cascata(resultado: ResultadoVenda) -> tuple[PassoCascata, ...]:
     """
     Monta faturamento bruto, cada tributo como dedução, e receita líquida.
 

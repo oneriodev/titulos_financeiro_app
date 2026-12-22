@@ -14,8 +14,6 @@ from config.settings import (
     COLUNA_VLR_ABERTO,
     COLUNAS_VALORES,
 )
-
-from src.analises.quitados.kpis import calcular_totais, contar_registros
 from src.analises.abertos.kpis import calcular_resumo
 from src.analises.abertos.preparo import (
     COLUNA_DIAS_PARA_VENCER,
@@ -23,6 +21,7 @@ from src.analises.abertos.preparo import (
     SITUACAO_A_VENCER,
     SITUACAO_VENCIDO,
 )
+from src.analises.quitados.kpis import calcular_totais, contar_registros
 
 
 def test_totais_titulos_quitados():

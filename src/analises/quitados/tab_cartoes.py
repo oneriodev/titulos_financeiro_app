@@ -35,7 +35,7 @@ def renderizar_aba_cartoes(df: pd.DataFrame) -> None:
 
     for linha in ORDEM_CARTOES:
         colunas = st.columns(len(linha))
-        for coluna, chave in zip(colunas, linha):
+        for coluna, chave in zip(colunas, linha, strict=True):
             with coluna:
                 cartao(
                     titulo=ROTULOS_CARTOES[chave],

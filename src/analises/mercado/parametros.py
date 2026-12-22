@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 import yaml
 
@@ -40,7 +40,7 @@ class IndicadorConfig:
     periodicidade: str
     cache_horas: int
     ativa: bool
-    codigo_sgs: Optional[int] = None
+    codigo_sgs: int | None = None
     conferida_em: str = ""
     observacao: str = ""
 
@@ -81,12 +81,12 @@ class IndicadorConfig:
 class ParametrosDeMercado:
     """Conteúdo do mercado.yaml já convertido e validado."""
 
-    indicadores: Tuple[IndicadorConfig, ...]
+    indicadores: tuple[IndicadorConfig, ...]
     versao: int = 1
     atualizado_em: str = ""
 
     @property
-    def ativos(self) -> Tuple[IndicadorConfig, ...]:
+    def ativos(self) -> tuple[IndicadorConfig, ...]:
         """Só os indicadores ligados, que são os que a tela consulta."""
         return tuple(i for i in self.indicadores if i.ativa)
 
@@ -102,7 +102,7 @@ class ParametrosDeMercado:
         )
 
 
-def _montar_indicador(dados: Dict[str, Any]) -> IndicadorConfig:
+def _montar_indicador(dados: dict[str, Any]) -> IndicadorConfig:
     for campo in ("codigo", "nome", "fonte", "unidade", "periodicidade"):
         if campo not in dados:
             raise ValueError(
@@ -126,7 +126,7 @@ def _montar_indicador(dados: Dict[str, Any]) -> IndicadorConfig:
     )
 
 
-def montar_parametros(dados: Dict[str, Any]) -> ParametrosDeMercado:
+def montar_parametros(dados: dict[str, Any]) -> ParametrosDeMercado:
     """
     Converte o dicionário já lido do YAML em objetos validados.
 
@@ -163,7 +163,7 @@ def montar_parametros(dados: Dict[str, Any]) -> ParametrosDeMercado:
 
 
 def carregar_parametros(
-    caminho: Optional[Path] = None,
+    caminho: Path | None = None,
 ) -> ParametrosDeMercado:
     """
     Lê e valida o arquivo de indicadores de mercado.

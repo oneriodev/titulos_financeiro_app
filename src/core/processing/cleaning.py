@@ -22,7 +22,6 @@ from src.core.processing.schema import (
     renomear_colunas,
 )
 
-
 # Aceita números brasileiros com ou sem separador de milhar.
 # Exemplos: 1234,56 | 1.234,56 | -250,00 | 100
 PADRAO_NUMERO_BR = (

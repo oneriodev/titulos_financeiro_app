@@ -8,7 +8,7 @@ o que o painel precisa acertar para não ficar em branco quando o Banco
 Central estiver instável.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -23,7 +23,7 @@ from src.analises.mercado.coleta import (
 from src.analises.mercado.parametros import IndicadorConfig
 from src.analises.mercado.series import ErroDeFonte, PontoSerie, Serie
 
-AGORA = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+AGORA = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture

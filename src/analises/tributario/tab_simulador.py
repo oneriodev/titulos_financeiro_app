@@ -11,7 +11,6 @@ Decimal(str(valor)) — nunca Decimal(float), que traria o erro binário.
 """
 
 from decimal import Decimal
-from typing import Dict, Tuple
 
 import pandas as pd
 import streamlit as st
@@ -107,7 +106,7 @@ def _fracao_para_percentual(fracao: Decimal) -> float:
 # ---------------------------------------------------------------------
 # Entradas
 # ---------------------------------------------------------------------
-def _entrada_aliquota_unica() -> Tuple[Regime, Opcoes]:
+def _entrada_aliquota_unica() -> tuple[Regime, Opcoes]:
     """
     Modo em que o operador informa só a carga total.
 
@@ -143,7 +142,7 @@ def _entrada_aliquota_unica() -> Tuple[Regime, Opcoes]:
 
 def _entrada_por_imposto(
     parametros: ParametrosTributarios,
-) -> Tuple[Regime, Opcoes]:
+) -> tuple[Regime, Opcoes]:
     """
     Modo em que cada tributo é ligável e tem alíquota editável.
 
@@ -161,8 +160,8 @@ def _entrada_por_imposto(
 
     regime = parametros.regime(codigo)
 
-    aliquotas: Dict[str, Decimal] = {}
-    ativos: Dict[str, bool] = {}
+    aliquotas: dict[str, Decimal] = {}
+    ativos: dict[str, bool] = {}
 
     for tributo in regime.tributos:
         coluna_ativo, coluna_aliquota = st.columns([2, 3])
