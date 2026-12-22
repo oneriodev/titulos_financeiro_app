@@ -1,0 +1,77 @@
+# Verificação automática a cada push e pull request.
+#
+# Existe porque quatro erros deste projeto só apareceram ao executar:
+# uma linha de dependência truncada que quebrou o deploy, um import
+# esquecido, uma função que sumiu no meio de um arquivo e código morto
+# dentro de um módulo de produção. Nenhum deles seria visto lendo o
+# diff; todos seriam pegos aqui.
+
+name: Verificação
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Só leitura: o workflow não precisa escrever no repositório.
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Sem fail-fast: se uma versão quebrar, quero ver o resultado da
+      # outra na mesma execução, para saber se o problema é da versão.
+      fail-fast: false
+      matrix:
+        # 3.14 é o que o Streamlit Cloud roda — é a versão que importa
+        # para produção. 3.12 é o mínimo que o README promete; está aqui
+        # para a promessa ser verificada, e não só declarada.
+        python: ["3.12", "3.14"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Testes
+        run: pytest -q
+
+  auditoria:
+    runs-on: ubuntu-latest
+
+    # Não bloqueia. Uma vulnerabilidade numa dependência de terceiro
+    # costuma não ter correção no mesmo dia, e travar todo push por
+    # causa disso faria você desligar o CI inteiro em uma semana.
+    # O aviso fica visível na aba Actions; a decisão continua sua.
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Instalar o pip-audit
+        run: pip install pip-audit
+
+      - name: Auditar dependências
+        run: pip-audit -r requirements.txt
