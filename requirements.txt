@@ -8,3 +8,8 @@ PyYAML>=6.0
 SQLAlchemy>=2.0
 psycopg[binary]>=3.2
 requests>=2.32
+# Dependência indireta (streamlit e pdfplumber). Fixada aqui porque a
+# 13.0.0 tem o CVE-2026-137940 — travamento no ImageMath com divisão de
+# INT32_MIN por -1, corrigido na 13.1.0. O app não usa ImageMath, mas
+# manter aviso vermelho no CI ensina a ignorar aviso vermelho.
+pillow>=13.1.0
