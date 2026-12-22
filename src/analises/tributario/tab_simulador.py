@@ -22,6 +22,7 @@ from src.analises.tributario.modelos import (
     MODO_POR_DENTRO,
     MODO_POR_FORA,
     ROTULOS_DE_BASE,
+    BasesDoPeriodo,
     Opcoes,
     ParametrosTributarios,
     Regime,
@@ -35,6 +36,7 @@ from src.analises.tributario.motor.arredondamento import (
 )
 from src.analises.tributario.motor.cascata import TIPO_TOTAL, montar_cascata
 from src.analises.tributario.motor.consolidacao import consolidar
+from src.analises.tributario.motor.creditos import apurar_creditos
 from src.analises.tributario.motor.edicao import aplicar_edicao
 from src.analises.tributario.motor.encargos import apurar_encargos
 from src.analises.tributario.motor.parametros import carregar_parametros
@@ -47,7 +49,6 @@ from src.analises.tributario.persistencia.repositorio import (
 )
 from src.core.persistencia.sessao import armazenamento_persistente
 from src.core.ui.auth import usuario_logado
-from src.analises.tributario.motor.creditos import apurar_creditos
 from src.core.visualization.charts import (
     grafico_barras_vertical,
     grafico_cascata,
@@ -60,16 +61,6 @@ MODO_POR_TRIBUTO = "Por imposto"
 
 ROTULO_DENTRO = "Por dentro"
 ROTULO_FORA = "Por fora"
-
-# Rótulos do gráfico de composição. Diferentes de ROTULOS_DE_BASE de
-# propósito: lá o nome é da base ("Faturamento"), aqui é do tributo que
-# incide sobre ela. Uma barra de R$ 26.250 escrita "Faturamento" seria
-# lida como se o faturamento fosse 26.250.
-ROTULOS_DE_COMPOSICAO = {
-    "venda": "Sobre a venda",
-    BASE_FOLHA: "Sobre a folha",
-    BASE_RESULTADO: "Sobre o lucro",
-}
 
 AJUDA_INCIDENCIA = (
     "Por dentro: o tributo já está no preço (ICMS, PIS/COFINS). "
@@ -86,6 +77,16 @@ CODIGO_ALIQUOTA_UNICA = regime_aliquota_unica(
 # Onde o aviso de carregar/excluir espera até poder ser desenhado.
 # Callback não desenha nada, então a mensagem atravessa a passada aqui.
 CHAVE_AVISO = "tributario_aviso_cenario"
+
+# Rótulos do gráfico de composição. Diferentes de ROTULOS_DE_BASE de
+# propósito: lá o nome é da base ("Faturamento"), aqui é do tributo que
+# incide sobre ela. Uma barra de R$ 26.250 escrita "Faturamento" seria
+# lida como se o faturamento fosse 26.250.
+ROTULOS_DE_COMPOSICAO = {
+    "venda": "Sobre a venda",
+    BASE_FOLHA: "Sobre a folha",
+    BASE_RESULTADO: "Sobre o lucro",
+}
 
 
 def _percentual_para_fracao(valor: float) -> Decimal:
@@ -314,14 +315,15 @@ def _chaves_do_payload(payload: dict) -> dict:
     Traduz um cenário salvo nas chaves de widget da tela.
 
     O modo de entrada é deduzido do código do regime: o modo de alíquota
-    única sempre produz CODIGO_ALIQUOTA_UNICA. Guardar o modo no payload
-    seria mais direto, mas exigiria subir a versão do formato — e aí todo
-    cenário salvo hoje nasceria ilegível amanhã.
+    única sempre produz CODIGO_ALIQUOTA_UNICA.
 
-    Chave de tributo que não existe mais no tax_rates.yaml é escrita e
-    simplesmente ignorada pelo Streamlit, porque nenhum widget a lê. É o
-    comportamento desejado: o cenário antigo carrega o que ainda faz
-    sentido, em vez de falhar inteiro.
+    Lê a seção 'periodo' com .get: cenário gravado na versão 1 não a tem,
+    e precisa continuar abrindo. O que falta vira zero.
+
+    Chave de widget que não existe na tela no momento — a de compras no
+    modo de alíquota única, por exemplo — é escrita e simplesmente
+    ignorada pelo Streamlit. É o comportamento desejado: o cenário
+    antigo carrega o que ainda faz sentido, em vez de falhar inteiro.
     """
     regime = payload["regime"]
     codigo = regime["codigo"]
@@ -331,6 +333,18 @@ def _chaves_do_payload(payload: dict) -> dict:
             Decimal(payload["resultado"]["preco_bruto"])
         ),
     }
+
+    periodo = payload.get("periodo") or {}
+    if periodo:
+        chaves["tributario_base_compras"] = float(
+            Decimal(periodo.get("compras_com_credito", "0"))
+        )
+        chaves["tributario_base_folha"] = float(
+            Decimal(periodo.get("folha", "0"))
+        )
+        chaves["tributario_base_resultado"] = float(
+            Decimal(periodo.get("lucro_tributavel", "0"))
+        )
 
     if codigo == CODIGO_ALIQUOTA_UNICA:
         tributo = regime["tributos"][0]
@@ -433,13 +447,17 @@ def _callback_excluir(id_cenario: int) -> None:
 
 
 def _formulario_salvar(
-    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+    regime: Regime,
+    resultado: ResultadoVenda,
+    opcoes: Opcoes,
+    periodo: BasesDoPeriodo,
+    encargos: tuple,
 ) -> None:
     """
     Grava o cenário em exibição.
 
-    Guarda o regime como está na tela, com as alíquotas que o operador
-    editou — não as do tax_rates.yaml.
+    Guarda o regime e os encargos como estão na tela, com as alíquotas
+    que o operador editou — não as do tax_rates.yaml de amanhã.
     """
     with st.form("tributario_salvar_cenario"):
         nome = st.text_input(
@@ -463,7 +481,16 @@ def _formulario_salvar(
         return
 
     try:
-        salvar_cenario(nome, usuario, regime, resultado, opcoes, observacao)
+        salvar_cenario(
+            nome,
+            usuario,
+            regime,
+            resultado,
+            opcoes,
+            observacao,
+            periodo=periodo,
+            encargos=encargos,
+        )
     except ValueError as erro:
         # Erro de preenchimento: a mensagem do repositório não contém
         # valor nem nome, só a regra que não foi atendida.
@@ -537,15 +564,14 @@ def _lista_de_cenarios() -> None:
 
 
 def _secao_cenarios(
-    regime: Regime, resultado: ResultadoVenda, opcoes: Opcoes
+    regime: Regime,
+    resultado: ResultadoVenda,
+    opcoes: Opcoes,
+    periodo: BasesDoPeriodo,
+    encargos: tuple,
 ) -> None:
     """Bloco de salvar e reabrir cenários."""
     st.subheader("Cenários salvos")
-
-    st.caption(
-        "O cenário grava apenas a simulação da venda. Folha e resultado "
-        "ainda não entram no histórico."
-    )
 
     _mostrar_aviso()
 
@@ -565,7 +591,7 @@ def _secao_cenarios(
     coluna_salvar, coluna_historico = st.columns(2)
 
     with coluna_salvar:
-        _formulario_salvar(regime, resultado, opcoes)
+        _formulario_salvar(regime, resultado, opcoes, periodo, encargos)
 
     with coluna_historico:
         _lista_de_cenarios()
@@ -574,13 +600,16 @@ def _secao_cenarios(
 # ---------------------------------------------------------------------
 # Impacto no caixa: débito, crédito e encargos
 # ---------------------------------------------------------------------
-def _entradas_do_periodo(tem_credito: bool) -> tuple:
+def _entradas_do_periodo(tem_credito: bool) -> BasesDoPeriodo:
     """
     As bases que o operador informa para o período.
 
+    Devolve o mesmo objeto que o repositório grava, para o dado
+    atravessar a tela sem conversão no meio — uma conversão a menos é
+    uma chance a menos de trocar folha por lucro no caminho.
+
     O lucro é digitado, nunca deduzido do faturamento: ele depende de
-    CMV e despesas, que o app ainda não tem. Calcular por fora disso
-    seria apresentar estimativa como fato.
+    CMV e despesas, que o app ainda não tem.
 
     O campo de compras só aparece quando o regime tem tributo que
     declara gerar crédito. No modo de alíquota única não há — e um campo
@@ -592,11 +621,11 @@ def _entradas_do_periodo(tem_credito: bool) -> tuple:
         coluna_compras = None
         coluna_folha, coluna_lucro = st.columns(2)
 
-    compras = Decimal("0")
+    compras = 0.00
 
     if coluna_compras is not None:
         with coluna_compras:
-            valor = st.number_input(
+            compras = st.number_input(
                 "Compras com direito a crédito (R$)",
                 min_value=0.00,
                 value=0.00,
@@ -610,7 +639,6 @@ def _entradas_do_periodo(tem_credito: bool) -> tuple:
                 ),
                 key="tributario_base_compras",
             )
-            compras = Decimal(str(valor))
 
     with coluna_folha:
         folha = st.number_input(
@@ -641,12 +669,11 @@ def _entradas_do_periodo(tem_credito: bool) -> tuple:
             key="tributario_base_resultado",
         )
 
-    bases = {
-        BASE_FOLHA: Decimal(str(folha)),
-        BASE_RESULTADO: Decimal(str(lucro)),
-    }
-
-    return compras, bases
+    return BasesDoPeriodo(
+        compras_com_credito=Decimal(str(compras)),
+        folha=Decimal(str(folha)),
+        lucro_tributavel=Decimal(str(lucro)),
+    )
 
 
 def _tabela_de_creditos(creditos) -> list:
@@ -790,13 +817,20 @@ def _secao_impacto(
     parametros: ParametrosTributarios,
     regime: Regime,
     resultado: ResultadoVenda,
-) -> None:
-    """Bloco do impacto no caixa: crédito das compras e encargos."""
+) -> tuple:
+    """
+    Bloco do impacto no caixa: crédito das compras e encargos.
+
+    Devolve o período informado e os encargos configurados para a seção
+    de cenários gravá-los junto. Devolve em todos os caminhos, inclusive
+    nas saídas antecipadas: quem chama não precisa saber se a seção
+    chegou a desenhar alguma coisa.
+    """
     encargos_configurados = parametros.encargos_ativos
     tem_credito = any(t.gera_credito for t in regime.ativos)
 
     if not encargos_configurados and not tem_credito:
-        return
+        return BasesDoPeriodo(), ()
 
     st.subheader("Impacto no caixa")
     st.caption(
@@ -812,24 +846,27 @@ def _secao_impacto(
             "simular o crédito das compras."
         )
 
-    compras, bases = _entradas_do_periodo(tem_credito)
+    periodo = _entradas_do_periodo(tem_credito)
 
-    nada_informado = compras == 0 and all(
-        valor == 0 for valor in bases.values()
-    )
-    if nada_informado:
+    if periodo.vazio:
         st.caption(
             "Informe compras, folha e/ou lucro tributável para ver o "
             "desembolso do período."
         )
-        return
+        return periodo, encargos_configurados
 
     try:
-        creditos = apurar_creditos(regime, compras)
-        encargos = apurar_encargos(encargos_configurados, bases)
+        creditos = apurar_creditos(regime, periodo.compras_com_credito)
+        encargos = apurar_encargos(
+            encargos_configurados,
+            {
+                BASE_FOLHA: periodo.folha,
+                BASE_RESULTADO: periodo.lucro_tributavel,
+            },
+        )
     except ValueError as erro:
         st.warning(str(erro))
-        return
+        return periodo, encargos_configurados
 
     impacto = consolidar(resultado, encargos, creditos)
 
@@ -866,6 +903,9 @@ def _secao_impacto(
         "se o IRPJ é apurado por mês ou por trimestre — isso muda o "
         "limite do adicional."
     )
+
+    return periodo, encargos_configurados
+
 
 # ---------------------------------------------------------------------
 # Aba
@@ -963,10 +1003,14 @@ def renderizar_aba_simulador(contexto) -> None:
         )
 
     st.divider()
-    _secao_impacto(parametros, regime, resultado)
+    periodo, encargos_configurados = _secao_impacto(
+        parametros, regime, resultado
+    )
 
     st.divider()
-    _secao_cenarios(regime, resultado, opcoes)
+    _secao_cenarios(
+        regime, resultado, opcoes, periodo, encargos_configurados
+    )
 
     st.caption(
         f"Parâmetros de {parametros.atualizado_em} — {parametros.fonte}"
